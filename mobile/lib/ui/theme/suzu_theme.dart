@@ -5,8 +5,9 @@ class SuzuColors {
 
   static const Color bg = Color(0xFF0F1420);
   static const Color surface = Color(0xFF182032);
-  static const Color surfaceHigh = Color(0xFF202B42);
-  static const Color border = Color(0xFF293652);
+  static const Color surfaceHigh = Color(0xFF202A41);
+  static const Color border = Color(0x247DD3FC);
+  static const Color borderStrong = Color(0x477DD3FC);
   static const Color textPrimary = Color(0xFFF1F5F9);
   static const Color textSecondary = Color(0xFF94A3B8);
 
@@ -14,7 +15,8 @@ class SuzuColors {
   static const Color moonGold = Color(0xFFFDE68A);
   static const Color critical = Color(0xFFFB7185);
   static const Color soon = Color(0xFFFBBF24);
-  static const Color ok = Color(0xFF4ADE80);
+  static const Color upcoming = Color(0xFF38BDF8);
+  static const Color ok = Color(0xFF34D399);
 
   static Color parseHex(String hex, {Color fallback = frost}) {
     final cleaned = hex.replaceFirst('#', '').trim();
@@ -59,24 +61,20 @@ ThemeData buildSuzuTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: SuzuColors.moonGold,
-      foregroundColor: SuzuColors.bg,
-    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: SuzuColors.surfaceHigh,
+      fillColor: SuzuColors.bg,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: SuzuColors.border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: SuzuColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: SuzuColors.frost, width: 1.5),
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: SuzuColors.frost, width: 1.4),
       ),
       labelStyle: const TextStyle(color: SuzuColors.textSecondary),
     ),
@@ -85,8 +83,8 @@ ThemeData buildSuzuTheme() {
       contentTextStyle: const TextStyle(color: SuzuColors.textPrimary),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: SuzuColors.border),
+        borderRadius: BorderRadius.circular(999),
+        side: const BorderSide(color: SuzuColors.borderStrong),
       ),
     ),
   );

@@ -11,6 +11,15 @@
     android:paddingEnd="10dp"
     android:paddingBottom="8dp">
 
+    <ImageView
+        android:id="@+id/widget_item_accent"
+        android:layout_width="3dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="8dp"
+        android:background="#FDE68A"
+        android:contentDescription="@null"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/widget_item_toggle"
         android:layout_width="0dp"
@@ -37,13 +46,13 @@
                 android:id="@+id/widget_item_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/suzu_badge_event"
+                android:background="@drawable/suzu_badge_gold"
                 android:paddingStart="6dp"
                 android:paddingTop="1dp"
                 android:paddingEnd="6dp"
                 android:paddingBottom="1dp"
                 android:text="EVENT"
-                android:textColor="#7DD3FC"
+                android:textColor="#FDE68A"
                 android:textSize="10sp"
                 android:textStyle="bold" />
 
@@ -66,13 +75,13 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:background="@drawable/suzu_badge_event"
+        android:background="@drawable/suzu_badge_gold"
         android:paddingStart="8dp"
         android:paddingTop="5dp"
         android:paddingEnd="8dp"
         android:paddingBottom="5dp"
         android:text="Redeem ↗"
-        android:textColor="#7DD3FC"
+        android:textColor="#FDE68A"
         android:textSize="10.5sp"
         android:textStyle="bold"
         android:visibility="gone" />

@@ -137,6 +137,22 @@ class ResetEngine {
     return '${d.inMinutes}m';
   }
 
+  static String formatResetCountdown(Duration d) {
+    final totalSec = d.isNegative ? 0 : d.inSeconds;
+    final days = totalSec ~/ 86400;
+    final hours = (totalSec % 86400) ~/ 3600;
+    final mins = (totalSec % 3600) ~/ 60;
+    final secs = totalSec % 60;
+    String pad2(int n) => n.toString().padLeft(2, '0');
+    if (days >= 1) {
+      return '${days}d ${hours}h ${pad2(mins)}m ${pad2(secs)}s';
+    }
+    if (hours >= 1) {
+      return '${hours}h ${pad2(mins)}m ${pad2(secs)}s';
+    }
+    return '${mins}m ${pad2(secs)}s';
+  }
+
   static SuzuItem applyLocalAction(
     SuzuItem item,
     String action,

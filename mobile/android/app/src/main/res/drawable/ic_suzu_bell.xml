@@ -1,21 +1,148 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Clean dark midnight rounded tile -->
+    <path
+        android:pathData="M31,3 L97,3 A28,28 0 0,1 125,31 L125,97 A28,28 0 0,1 97,125 L31,125 A28,28 0 0,1 3,97 L3,31 A28,28 0 0,1 31,3 Z"
+        android:strokeColor="#FF2B3954"
+        android:strokeWidth="2">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="125"
+                android:endY="125"
+                android:startX="3"
+                android:startY="3"
+                android:type="linear">
+                <item
+                    android:color="#FF161F33"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF0D121E"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Sculpted silver top suspension ring -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FDE68A"
-        android:strokeWidth="1.6"
-        android:pathData="M12,2.5 A2,2 0 1,0 12,6.5 A2,2 0 1,0 12,2.5 Z" />
+        android:pathData="M64,11 A8,8 0 1,1 64,27 A8,8 0 1,1 64,11 Z"
+        android:strokeWidth="5.2">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="72"
+                android:endY="27"
+                android:startX="56"
+                android:startY="11"
+                android:type="linear">
+                <item
+                    android:color="#FFF8FAFC"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFCBD5E1"
+                    android:offset="0.55" />
+                <item
+                    android:color="#FF64748B"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Silver crown collar -->
+    <path android:pathData="M58.2,24 L69.8,24 A3.25,3.25 0 0,1 73,27.25 A3.25,3.25 0 0,1 69.8,30.5 L58.2,30.5 A3.25,3.25 0 0,1 55,27.25 A3.25,3.25 0 0,1 58.2,24 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="73"
+                android:endY="27"
+                android:startX="55"
+                android:startY="27"
+                android:type="linear">
+                <item
+                    android:color="#FF64748B"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFF8FAFC"
+                    android:offset="0.35" />
+                <item
+                    android:color="#FFCBD5E1"
+                    android:offset="0.7" />
+                <item
+                    android:color="#FF475569"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Large silver suzu bell sphere -->
+    <path android:pathData="M64,28 A45,45 0 1,1 64,118 A45,45 0 1,1 64,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="50.5"
+                android:centerY="52.3"
+                android:gradientRadius="64.8"
+                android:type="radial">
+                <item
+                    android:color="#FFFFFFFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFF1F5F9"
+                    android:offset="0.28" />
+                <item
+                    android:color="#FFCBD5E1"
+                    android:offset="0.62" />
+                <item
+                    android:color="#FF64748B"
+                    android:offset="0.88" />
+                <item
+                    android:color="#FF334155"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Specular sheen -->
     <path
-        android:fillColor="#FDE68A"
-        android:pathData="M12,5.8 A7.8,7.8 0 1,0 12,21.4 A7.8,7.8 0 1,0 12,5.8 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M29,53 A39,39 0 0,1 56,32"
+        android:strokeAlpha="0.72"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
+
+    <!-- Prominent carved crescent moon -->
     <path
-        android:fillColor="#0F1420"
-        android:pathData="M10.2,14.2 A3,3 0 1,0 14.8,17.2 A2.4,2.4 0 1,1 10.2,14.2 Z" />
+        android:fillColor="#FF0F1420"
+        android:pathData="M 64.85,35.08 A 21.0,21.0 0 1,0 82.33,64.21 A 17.0,17.0 0 1,1 64.85,35.08 Z"
+        android:strokeAlpha="0.45"
+        android:strokeColor="#FFF8FAFC"
+        android:strokeWidth="1.2" />
+
+    <!-- Equator chime band -->
     <path
-        android:fillColor="#7DD3FC"
-        android:pathData="M19,3.5 Q19,6 21.5,6 Q19,6 19,8.5 Q19,6 16.5,6 Q19,6 19,3.5 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M19.6,80 Q64,90 108.4,80"
+        android:strokeAlpha="0.65"
+        android:strokeColor="#FF475569"
+        android:strokeWidth="3.4" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M20.4,77.5 Q64,87 107.6,77.5"
+        android:strokeAlpha="0.65"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6" />
+
+    <!-- Lower resonator slit & dual end-holes -->
+    <path
+        android:fillColor="#FF0F1420"
+        android:pathData="M40,97 Q64,108 88,97 Q64,102 40,97 Z" />
+    <path
+        android:fillColor="#FF0F1420"
+        android:pathData="M40,92.2 A4.8,4.8 0 1,1 40,101.8 A4.8,4.8 0 1,1 40,92.2 Z" />
+    <path
+        android:fillColor="#FF0F1420"
+        android:pathData="M88,92.2 A4.8,4.8 0 1,1 88,101.8 A4.8,4.8 0 1,1 88,92.2 Z" />
 </vector>

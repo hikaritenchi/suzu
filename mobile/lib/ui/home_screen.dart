@@ -21,7 +21,8 @@ class SuzuHomeScreen extends StatefulWidget {
   State<SuzuHomeScreen> createState() => _SuzuHomeScreenState();
 }
 
-class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObserver {
+class _SuzuHomeScreenState extends State<SuzuHomeScreen>
+    with WidgetsBindingObserver {
   Timer? _clockTimer;
 
   SuzuController get _ctrl => widget.controller;
@@ -30,9 +31,7 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      _ctrl.tickClock();
-    });
+    _startClockTimer();
   }
 
   @override
@@ -42,10 +41,22 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
     super.dispose();
   }
 
+  void _startClockTimer() {
+    _clockTimer?.cancel();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) _ctrl.tickClock();
+    });
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _startClockTimer();
       _ctrl.reloadFromStorageAndSync();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _clockTimer?.cancel();
+      _clockTimer = null;
     }
   }
 
@@ -54,6 +65,10 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
       context: context,
       isScrollControlled: true,
       backgroundColor: SuzuColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: SuzuColors.borderStrong),
+      ),
       builder: (_) => SettingsSheet(controller: _ctrl),
     );
   }
@@ -63,6 +78,10 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
       context: context,
       isScrollControlled: true,
       backgroundColor: SuzuColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: SuzuColors.borderStrong),
+      ),
       builder: (_) => ItemEditorSheet(
         controller: _ctrl,
         existing: existing,
@@ -76,6 +95,10 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
       context: context,
       isScrollControlled: true,
       backgroundColor: SuzuColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: SuzuColors.borderStrong),
+      ),
       builder: (_) => AddGameSheet(controller: _ctrl),
     );
   }
@@ -84,7 +107,7 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Copied code $code to clipboard')),
+      SnackBar(content: Text('Copied $code')),
     );
   }
 
@@ -97,6 +120,51 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
     }
   }
 
+  String _syncSubtitle() {
+    switch (_ctrl.syncState) {
+      case SyncState.synced:
+        final t = _ctrl.lastSyncedAtLocal;
+        if (t != null) {
+          final h = t.hour.toString().padLeft(2, '0');
+          final m = t.minute.toString().padLeft(2, '0');
+          return 'Synced $h:$m';
+        }
+        return 'Synced';
+      case SyncState.syncing:
+        return 'Syncing…';
+      case SyncState.offline:
+        return 'Offline / Sync error';
+      case SyncState.authError:
+        return 'Token rejected — tap key';
+      case SyncState.localPreview:
+        return 'Local Preview';
+    }
+  }
+
+  String? _computeSoonestResetLabel(
+    List<SuzuItem> routines,
+    Map<String, ResetRule> rules,
+    DateTime now,
+  ) {
+    DateTime? soonest;
+    for (final item in routines) {
+      final rule = item.resetRuleId != null ? rules[item.resetRuleId!] : null;
+      if (rule != null) {
+        final next = ResetEngine.computeResetWindow(rule, now).nextResetUtc;
+        if (soonest == null || next.isBefore(soonest)) {
+          soonest = next;
+        }
+      }
+    }
+    if (soonest == null && rules.isNotEmpty) {
+      final fallback = rules['petit-na-daily'] ?? rules.values.first;
+      soonest = ResetEngine.computeResetWindow(fallback, now).nextResetUtc;
+    }
+    if (soonest == null) return null;
+    final rem = soonest.difference(now);
+    return 'Next reset in ${ResetEngine.formatResetCountdown(rem)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -107,175 +175,255 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
         final games = _ctrl.gamesById;
         final events = _ctrl.activeEvents;
         final remaining = _ctrl.remainingRoutines;
-        final completed = _ctrl.completedRoutines;
-
-        final nextResetLabel = _computePrimaryResetCountdown(remaining, rules, now);
+        final completed = _ctrl.completedItems;
+        final nextResetLabel = _computeSoonestResetLabel(remaining, rules, now);
 
         return Scaffold(
-          appBar: AppBar(
-            titleSpacing: 16,
-            title: const Row(
-              children: [
-                SuzuBellLogo(size: 30),
-                SizedBox(width: 10),
-                Text(
-                  'Suzu',
-                  style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.4),
+          backgroundColor: SuzuColors.bg,
+          body: Stack(
+            children: [
+              // Subtle ambient top glows matching server/public/styles.css
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0.0, -1.1),
+                        radius: 1.05,
+                        colors: [Color(0x217DD3FC), Color(0x000F1420)],
+                        stops: [0.0, 0.7],
+                      ),
+                    ),
+                  ),
                 ),
-              ],
-            ),
-            actions: [
-              _SyncStatusChip(
-                state: _ctrl.syncState,
-                onTap: _openSettings,
               ),
-              IconButton(
-                tooltip: 'Refresh from server',
-                onPressed: _ctrl.refreshFromServer,
-                icon: const Icon(Icons.refresh_rounded),
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0.76, -0.92),
+                        radius: 0.55,
+                        colors: [Color(0x17FDE68A), Color(0x000F1420)],
+                        stops: [0.0, 0.68],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(width: 4),
-            ],
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openAddItem(initialKind: ItemKind.event),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-          body: RefreshIndicator(
-            onRefresh: _ctrl.refreshFromServer,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                  children: [
-                    _buildGameFilterRow(),
-                    const SizedBox(height: 16),
-                    _buildSectionHeader(
-                      icon: Icons.bolt_rounded,
-                      iconColor: SuzuColors.moonGold,
-                      title: 'Pinned Events',
-                      trailing: '${_ctrl.uncompletedEventCount} active',
-                    ),
-                    const SizedBox(height: 8),
-                    if (events.isEmpty)
-                      _EmptyCard(
-                        message: 'No active events. Tap + Add to pin a holiday event or code.',
-                        onAction: () => _openAddItem(initialKind: ItemKind.event),
-                        actionLabel: 'Add Event',
-                      )
-                    else
-                      ...events.map((item) {
-                        final actionUrl = ResetEngine.resolveActionUrl(item);
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _EventCard(
-                            item: item,
-                            game: games[item.gameId],
-                            rules: rules,
-                            nowUtc: now,
-                            onToggle: () => _ctrl.toggleItem(item.id),
-                            onOpenUrl: actionUrl != null
-                                ? () => _openExternalUrl(actionUrl)
-                                : null,
-                            onCopyCode: actionUrl == null &&
-                                    item.promoCode != null &&
-                                    item.promoCode!.isNotEmpty
-                                ? () => _copyCode(item.promoCode!)
-                                : null,
-                            onEdit: () => _openAddItem(existing: item),
-                            onDelete: () => _ctrl.deleteItem(item.id),
+              SafeArea(
+                child: RefreshIndicator(
+                  color: SuzuColors.frost,
+                  backgroundColor: SuzuColors.surfaceHigh,
+                  onRefresh: _ctrl.refreshFromServer,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 64),
+                        children: [
+                          _buildTopbar(),
+                          const SizedBox(height: 16),
+                          _buildGameFilterRow(),
+                          const SizedBox(height: 18),
+                          _buildSectionHeader(
+                            dotColor: SuzuColors.moonGold,
+                            title: 'ACTIVE EVENTS',
+                            count: events.length,
                           ),
-                        );
-                      }),
-                    const SizedBox(height: 18),
-                    _buildSectionHeader(
-                      icon: Icons.nightlight_round,
-                      iconColor: SuzuColors.frost,
-                      title: 'Dailies & Weeklies',
-                      trailing: nextResetLabel ?? '${remaining.length} left',
-                    ),
-                    const SizedBox(height: 8),
-                    if (remaining.isEmpty)
-                      const _EmptyCard(
-                        message: 'All caught up until the next reset!',
-                      )
-                    else
-                      ...remaining.map((item) {
-                        final actionUrl = ResetEngine.resolveActionUrl(item);
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: _RoutineTile(
-                            item: item,
-                            game: games[item.gameId],
-                            rules: rules,
-                            nowUtc: now,
-                            onTap: () => _ctrl.toggleItem(item.id),
-                            onOpenUrl: actionUrl != null
-                                ? () => _openExternalUrl(actionUrl)
-                                : null,
-                            onEdit: () => _openAddItem(existing: item),
-                            onReset: () => _ctrl.performItemAction(item.id, 'reset'),
-                            onDelete: () => _ctrl.deleteItem(item.id),
-                          ),
-                        );
-                      }),
-                    if (completed.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: _ctrl.toggleShowCompletedRoutines,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _ctrl.showCompletedRoutines
-                                    ? Icons.expand_less_rounded
-                                    : Icons.expand_more_rounded,
-                                color: SuzuColors.textSecondary,
+                          const SizedBox(height: 10),
+                          if (events.isEmpty)
+                            const _EmptyStateBox(
+                              message: 'No active events or codes pending ✨',
+                            )
+                          else
+                            ...events.map(
+                              (item) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _SuzuItemCard(
+                                  item: item,
+                                  game: games[item.gameId],
+                                  showGameBadge: _ctrl.selectedGameId == null,
+                                  rules: rules,
+                                  nowUtc: now,
+                                  onToggle: () => _ctrl.toggleItem(item.id),
+                                  onEdit: () => _openAddItem(existing: item),
+                                  onOpenUrl: _openExternalUrl,
+                                  onCopyCode: _copyCode,
+                                ),
                               ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Completed (${completed.length})',
-                                style: const TextStyle(
-                                  color: SuzuColors.textSecondary,
-                                  fontWeight: FontWeight.w600,
+                            ),
+                          const SizedBox(height: 14),
+                          _buildSectionHeader(
+                            dotColor: SuzuColors.frost,
+                            title: 'DAILIES & WEEKLIES',
+                            count: remaining.length,
+                            trailingPill: nextResetLabel,
+                          ),
+                          const SizedBox(height: 10),
+                          if (remaining.isEmpty)
+                            const _EmptyStateBox(
+                              message: 'All caught up for this reset window 🌙',
+                            )
+                          else
+                            ...remaining.map(
+                              (item) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _SuzuItemCard(
+                                  item: item,
+                                  game: games[item.gameId],
+                                  showGameBadge: _ctrl.selectedGameId == null,
+                                  rules: rules,
+                                  nowUtc: now,
+                                  onToggle: () => _ctrl.toggleItem(item.id),
+                                  onEdit: () => _openAddItem(existing: item),
+                                  onOpenUrl: _openExternalUrl,
+                                  onCopyCode: _copyCode,
+                                ),
+                              ),
+                            ),
+                          if (completed.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _buildCompletedToggle(completed.length),
+                            if (_ctrl.showCompleted) ...[
+                              const SizedBox(height: 10),
+                              ...completed.map(
+                                (item) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _SuzuItemCard(
+                                    item: item,
+                                    game: games[item.gameId],
+                                    showGameBadge: _ctrl.selectedGameId == null,
+                                    rules: rules,
+                                    nowUtc: now,
+                                    onToggle: () => _ctrl.toggleItem(item.id),
+                                    onEdit: () => _openAddItem(existing: item),
+                                    onOpenUrl: _openExternalUrl,
+                                    onCopyCode: _copyCode,
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTopbar() {
+    final keyBorderColor = switch (_ctrl.syncState) {
+      SyncState.authError => SuzuColors.critical.withValues(alpha: 0.65),
+      SyncState.offline => SuzuColors.soon.withValues(alpha: 0.55),
+      _ => SuzuColors.border,
+    };
+    final keyIconColor = switch (_ctrl.syncState) {
+      SyncState.authError => SuzuColors.critical,
+      SyncState.offline => SuzuColors.soon,
+      SyncState.synced => SuzuColors.ok,
+      _ => SuzuColors.textSecondary,
+    };
+
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _openSettings,
+            child: Row(
+              children: [
+                const SuzuBellLogo(size: 46),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Suzu',
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                          color: SuzuColors.moonGold,
+                          letterSpacing: 0.2,
+                          height: 1.15,
                         ),
                       ),
-                      if (_ctrl.showCompletedRoutines)
-                        ...completed.map((item) {
-                          final actionUrl = ResetEngine.resolveActionUrl(item);
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _RoutineTile(
-                              item: item,
-                              game: games[item.gameId],
-                              rules: rules,
-                              nowUtc: now,
-                              onTap: () => _ctrl.toggleItem(item.id),
-                              onOpenUrl: actionUrl != null
-                                  ? () => _openExternalUrl(actionUrl)
-                                  : null,
-                              onEdit: () => _openAddItem(existing: item),
-                              onReset: () => _ctrl.performItemAction(item.id, 'reset'),
-                              onDelete: () => _ctrl.deleteItem(item.id),
-                            ),
-                          );
-                        }),
+                      Text(
+                        _syncSubtitle(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: _ctrl.syncState == SyncState.authError
+                              ? SuzuColors.critical
+                              : SuzuColors.textSecondary,
+                        ),
+                      ),
                     ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _SquareTopbarButton(
+          tooltip: 'Refresh now',
+          icon: Icons.refresh_rounded,
+          onTap: _ctrl.refreshFromServer,
+        ),
+        const SizedBox(width: 8),
+        _SquareTopbarButton(
+          tooltip: 'Server Token & Sync',
+          icon: Icons.vpn_key_outlined,
+          borderColor: keyBorderColor,
+          iconColor: keyIconColor,
+          onTap: _openSettings,
+        ),
+        const SizedBox(width: 8),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _openAddItem(initialKind: ItemKind.event),
+            child: Ink(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: SuzuColors.frost.withValues(alpha: 0.45),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    SuzuColors.frost.withValues(alpha: 0.22),
+                    SuzuColors.upcoming.withValues(alpha: 0.14),
                   ],
+                ),
+              ),
+              child: const Center(
+                child: Text(
+                  '+ Add',
+                  style: TextStyle(
+                    color: SuzuColors.frost,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
                 ),
               ),
             ),
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
@@ -285,35 +433,29 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          FilterChip(
-            label: const Text('All'),
-            selected: _ctrl.selectedGameId == null,
-            onSelected: (_) => _ctrl.selectGame(null),
+          _GamePillChip(
+            label: 'All',
+            active: _ctrl.selectedGameId == null,
+            onTap: () => _ctrl.selectGame(null),
           ),
           const SizedBox(width: 8),
           ...games.map((g) {
             final selected = _ctrl.selectedGameId == g.id;
             return Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: FilterChip(
-                avatar: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: SuzuColors.parseHex(g.accentColor),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                label: Text(g.name),
-                selected: selected,
-                onSelected: (_) => _ctrl.selectGame(selected ? null : g.id),
+              child: _GamePillChip(
+                label: g.name,
+                dotColor: SuzuColors.parseHex(g.accentColor),
+                active: selected,
+                onTap: () => _ctrl.selectGame(selected ? null : g.id),
               ),
             );
           }),
-          ActionChip(
-            avatar: const Icon(Icons.add, size: 16),
-            label: const Text('Game'),
-            onPressed: _openAddGame,
+          _GamePillChip(
+            label: '+ Game',
+            isAdd: true,
+            active: false,
+            onTap: _openAddGame,
           ),
         ],
       ),
@@ -321,100 +463,221 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen> with WidgetsBindingObse
   }
 
   Widget _buildSectionHeader({
-    required IconData icon,
-    required Color iconColor,
+    required Color dotColor,
     required String title,
-    required String trailing,
+    required int count,
+    String? trailingPill,
   }) {
-    return Row(
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 6,
+      spacing: 8,
       children: [
-        Icon(icon, size: 18, color: iconColor),
-        const SizedBox(width: 6),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.2,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: dotColor.withValues(alpha: 0.55),
+                    blurRadius: 10,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.55,
+                color: SuzuColors.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            _CountPill(count: count),
+          ],
         ),
-        const Spacer(),
-        Text(
-          trailing,
-          style: const TextStyle(
-            fontSize: 12,
-            color: SuzuColors.textSecondary,
-            fontWeight: FontWeight.w500,
+        if (trailingPill != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: SuzuColors.frost.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: SuzuColors.frost.withValues(alpha: 0.22),
+              ),
+            ),
+            child: Text(
+              trailingPill,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: SuzuColors.frost,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
-        ),
       ],
     );
   }
 
-  String? _computePrimaryResetCountdown(
-    List<SuzuItem> routines,
-    Map<String, ResetRule> rules,
-    DateTime now,
-  ) {
-    ResetRule? rule;
-    if (_ctrl.selectedGameId != null) {
-      final g = _ctrl.gamesById[_ctrl.selectedGameId!];
-      if (g != null) rule = rules[g.defaultResetRuleId];
-    }
-    if (rule == null && routines.isNotEmpty) {
-      final firstRuleId = routines.first.resetRuleId;
-      if (firstRuleId != null) rule = rules[firstRuleId];
-    }
-    if (rule == null) return null;
-    final win = ResetEngine.computeResetWindow(rule, now);
-    final left = ResetEngine.formatDurationShort(win.remainingFrom(now));
-    return '${routines.length} left • Resets in $left';
+  Widget _buildCompletedToggle(int count) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: _ctrl.toggleShowCompletedRoutines,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: SuzuColors.surface.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: SuzuColors.border),
+          ),
+          child: Row(
+            children: [
+              AnimatedRotation(
+                turns: _ctrl.showCompleted ? 0.25 : 0.0,
+                duration: const Duration(milliseconds: 150),
+                child: const Text(
+                  '▸',
+                  style: TextStyle(
+                    color: SuzuColors.textSecondary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Completed',
+                style: TextStyle(
+                  color: SuzuColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(width: 8),
+              _CountPill(count: count),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
-class _SyncStatusChip extends StatelessWidget {
-  const _SyncStatusChip({required this.state, required this.onTap});
+class _SquareTopbarButton extends StatelessWidget {
+  const _SquareTopbarButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.borderColor = SuzuColors.border,
+    this.iconColor = SuzuColors.textSecondary,
+  });
 
-  final SyncState state;
+  final String tooltip;
+  final IconData icon;
   final VoidCallback onTap;
+  final Color borderColor;
+  final Color iconColor;
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (state) {
-      SyncState.synced => ('Synced', SuzuColors.ok),
-      SyncState.syncing => ('Syncing…', SuzuColors.frost),
-      SyncState.offline => ('Offline', SuzuColors.soon),
-      SyncState.authError => ('Token?', SuzuColors.critical),
-      SyncState.localPreview => ('Local', SuzuColors.moonGold),
-    };
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Ink(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: SuzuColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor),
+            ),
+            child: Icon(icon, size: 19, color: iconColor),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-    return Padding(
-      padding: const EdgeInsets.only(right: 4),
+class _GamePillChip extends StatelessWidget {
+  const _GamePillChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+    this.dotColor,
+    this.isAdd = false,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+  final Color? dotColor;
+  final bool isAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = active
+        ? SuzuColors.frost.withValues(alpha: 0.16)
+        : SuzuColors.surface;
+    final border = isAdd
+        ? SuzuColors.moonGold.withValues(alpha: 0.35)
+        : active
+            ? SuzuColors.frost.withValues(alpha: 0.55)
+            : SuzuColors.border;
+    final fg = isAdd
+        ? SuzuColors.moonGold
+        : active
+            ? SuzuColors.textPrimary
+            : SuzuColors.textSecondary;
+
+    return Material(
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Ink(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: color.withValues(alpha: 0.45)),
+            color: bg,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 6),
+              if (dotColor != null) ...[
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 7),
+              ],
               Text(
                 label,
                 style: TextStyle(
-                  color: color,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  color: fg,
+                  fontSize: 13.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ],
@@ -425,316 +688,352 @@ class _SyncStatusChip extends StatelessWidget {
   }
 }
 
-class _EventCard extends StatelessWidget {
-  const _EventCard({
-    required this.item,
-    required this.game,
-    required this.rules,
-    required this.nowUtc,
-    required this.onToggle,
-    required this.onOpenUrl,
-    required this.onCopyCode,
-    required this.onEdit,
-    required this.onDelete,
-  });
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.count});
 
-  final SuzuItem item;
-  final Game? game;
-  final Map<String, ResetRule> rules;
-  final DateTime nowUtc;
-  final VoidCallback onToggle;
-  final VoidCallback? onOpenUrl;
-  final VoidCallback? onCopyCode;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
-    final done = ResetEngine.isCompleted(item, rules, nowUtc);
-    final upcoming = ResetEngine.isEventUpcoming(item, nowUtc);
-    final urgency = ResetEngine.eventUrgency(item, nowUtc);
-    final remaining = ResetEngine.eventRemaining(item, nowUtc);
-
-    final badgeColor = upcoming
-        ? SuzuColors.frost
-        : switch (urgency) {
-            UrgencyTier.critical => SuzuColors.critical,
-            UrgencyTier.soon => SuzuColors.soon,
-            UrgencyTier.normal => SuzuColors.frost,
-          };
-
-    final deadlineText = upcoming && item.startsAtUtc != null
-        ? 'Starts in ${ResetEngine.formatDurationShort(item.startsAtUtc!.toUtc().difference(nowUtc))}'
-        : remaining != null
-            ? 'Ends in ${ResetEngine.formatDurationShort(remaining)}'
-            : 'Active event';
-
-    final modeLabel = upcoming
-        ? 'UPCOMING'
-        : item.eventMode == EventMode.dailyDuringEvent
-            ? 'DAILY EVENT'
-            : 'ONE-TIME';
-
-    return Opacity(
-      opacity: done ? 0.55 : 1.0,
-      child: Card(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: done ? SuzuColors.border : badgeColor.withValues(alpha: 0.65),
-            width: done ? 1 : 1.3,
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onToggle,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '$modeLabel • $deadlineText',
-                        style: TextStyle(
-                          color: badgeColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (game != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        game!.shortName,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: SuzuColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                    if (onOpenUrl != null)
-                  IconButton(
-                    tooltip: 'Open link',
-                    iconSize: 18,
-                    onPressed: onOpenUrl,
-                    icon: const Icon(Icons.open_in_new_rounded),
-                  ),
-                PopupMenuButton<String>(
-                      iconSize: 18,
-                      onSelected: (v) {
-                        if (v == 'edit') onEdit();
-                        if (v == 'delete') onDelete();
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      done
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      color: done ? SuzuColors.ok : badgeColor,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.title,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              decoration: done ? TextDecoration.lineThrough : null,
-                            ),
-                          ),
-                          if (item.subtitle != null && item.subtitle!.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              item.subtitle!,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: SuzuColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                          if (onOpenUrl != null) ...[
-                            const SizedBox(height: 8),
-                            ActionChip(
-                              avatar: const Icon(Icons.open_in_new_rounded, size: 14),
-                              label: Text(
-                                item.promoCode != null && item.promoCode!.isNotEmpty
-                                    ? 'Redeem ${item.promoCode}'
-                                    : 'Open link',
-                              ),
-                              onPressed: onOpenUrl,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ] else if (item.promoCode != null &&
-                              item.promoCode!.isNotEmpty &&
-                              onCopyCode != null) ...[
-                            const SizedBox(height: 8),
-                            ActionChip(
-                              avatar: const Icon(Icons.copy_rounded, size: 14),
-                              label: Text('Copy ${item.promoCode}'),
-                              onPressed: onCopyCode,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: SuzuColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$count',
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: SuzuColors.textSecondary,
         ),
       ),
     );
   }
 }
 
-class _RoutineTile extends StatelessWidget {
-  const _RoutineTile({
+class _EmptyStateBox extends StatelessWidget {
+  const _EmptyStateBox({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      decoration: BoxDecoration(
+        color: SuzuColors.surface.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: SuzuColors.border),
+      ),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: SuzuColors.textSecondary,
+          fontSize: 14,
+        ),
+      ),
+    );
+  }
+}
+
+class _SuzuItemCard extends StatelessWidget {
+  const _SuzuItemCard({
     required this.item,
     required this.game,
+    required this.showGameBadge,
     required this.rules,
     required this.nowUtc,
-    required this.onTap,
-    required this.onOpenUrl,
+    required this.onToggle,
     required this.onEdit,
-    required this.onReset,
-    required this.onDelete,
+    required this.onOpenUrl,
+    required this.onCopyCode,
   });
 
   final SuzuItem item;
   final Game? game;
+  final bool showGameBadge;
   final Map<String, ResetRule> rules;
   final DateTime nowUtc;
-  final VoidCallback onTap;
-  final VoidCallback? onOpenUrl;
+  final VoidCallback onToggle;
   final VoidCallback onEdit;
-  final VoidCallback onReset;
-  final VoidCallback onDelete;
+  final Future<void> Function(String url) onOpenUrl;
+  final Future<void> Function(String code) onCopyCode;
 
   @override
   Widget build(BuildContext context) {
     final eff = ResetEngine.effectiveCount(item, rules, nowUtc);
-    final done = eff >= item.targetCount;
-    final rule = item.resetRuleId != null ? rules[item.resetRuleId!] : null;
-    final accent = game != null
-        ? SuzuColors.parseHex(game!.accentColor)
-        : SuzuColors.frost;
+    final isDone = eff >= item.targetCount;
+    final isEvent = item.kind == ItemKind.event;
+    final isUpcoming = ResetEngine.isEventUpcoming(item, nowUtc);
+    final urgency = ResetEngine.eventUrgency(item, nowUtc);
+    final remaining = ResetEngine.eventRemaining(item, nowUtc);
+    final actionUrl = ResetEngine.resolveActionUrl(item);
+    final code = (item.promoCode ?? '').trim();
 
-    String? resetHint;
-    if (rule != null) {
+    Color? eventAccent;
+    bool isCriticalLive = false;
+    if (isEvent) {
+      if (isUpcoming) {
+        eventAccent = SuzuColors.upcoming;
+      } else if (urgency == UrgencyTier.critical) {
+        eventAccent = SuzuColors.critical;
+        isCriticalLive = true;
+      } else if (urgency == UrgencyTier.soon) {
+        eventAccent = SuzuColors.soon;
+      } else {
+        eventAccent = SuzuColors.moonGold;
+      }
+    }
+
+    final metaWidgets = <Widget>[];
+
+    if (showGameBadge && game != null) {
+      metaWidgets.add(
+        _MetaBadge(
+          label: game!.shortName,
+          dotColor: SuzuColors.parseHex(game!.accentColor),
+        ),
+      );
+    }
+
+    if (isEvent) {
+      if (isUpcoming && item.startsAtUtc != null) {
+        final untilStart = item.startsAtUtc!.toUtc().difference(nowUtc);
+        metaWidgets.add(
+          _MetaBadge(
+            label: 'UPCOMING • Starts in ${ResetEngine.formatDurationShort(untilStart)}',
+            bgColor: SuzuColors.upcoming.withValues(alpha: 0.16),
+            borderColor: SuzuColors.upcoming.withValues(alpha: 0.38),
+            textColor: SuzuColors.upcoming,
+          ),
+        );
+      } else if (remaining != null) {
+        final (bg, border, fg, text) = switch (urgency) {
+          UrgencyTier.critical => (
+              SuzuColors.critical.withValues(alpha: 0.18),
+              SuzuColors.critical.withValues(alpha: 0.38),
+              SuzuColors.critical,
+              'Ends in ${ResetEngine.formatDurationShort(remaining)}!',
+            ),
+          UrgencyTier.soon => (
+              SuzuColors.soon.withValues(alpha: 0.16),
+              SuzuColors.soon.withValues(alpha: 0.35),
+              SuzuColors.soon,
+              '${ResetEngine.formatDurationShort(remaining)} left',
+            ),
+          UrgencyTier.normal => (
+              SuzuColors.moonGold.withValues(alpha: 0.12),
+              SuzuColors.moonGold.withValues(alpha: 0.26),
+              SuzuColors.moonGold,
+              '${ResetEngine.formatDurationShort(remaining)} left',
+            ),
+        };
+        metaWidgets.add(
+          _MetaBadge(
+            label: text,
+            bgColor: bg,
+            borderColor: border,
+            textColor: fg,
+          ),
+        );
+      }
+      if (item.eventMode == EventMode.dailyDuringEvent) {
+        metaWidgets.add(const _MetaBadge(label: 'Daily'));
+      }
+    } else if (item.resetRuleId != null && rules[item.resetRuleId!] != null) {
+      final rule = rules[item.resetRuleId!]!;
       final win = ResetEngine.computeResetWindow(rule, nowUtc);
-      resetHint =
-          '${rule.cadence == ResetCadence.weekly ? 'Weekly' : 'Resets'} in ${ResetEngine.formatDurationShort(win.remainingFrom(nowUtc))}';
+      final cadenceLabel =
+          rule.cadence == ResetCadence.weekly ? 'Weekly' : 'Daily';
+      metaWidgets.add(
+        _MetaBadge(
+          label: '$cadenceLabel • ${ResetEngine.formatDurationShort(win.remainingFrom(nowUtc))}',
+        ),
+      );
+    }
+
+    final auto = item.automationStatus;
+    if (auto != null &&
+        auto.state.isNotEmpty &&
+        auto.state != 'idle' &&
+        auto.state != 'ok') {
+      final msg =
+          (auto.message != null && auto.message!.isNotEmpty) ? auto.message! : auto.state;
+      metaWidgets.add(
+        _MetaBadge(
+          label: '⚠ $msg',
+          bgColor: SuzuColors.critical.withValues(alpha: 0.16),
+          borderColor: SuzuColors.critical.withValues(alpha: 0.35),
+          textColor: SuzuColors.critical,
+        ),
+      );
+    }
+
+    if (code.isNotEmpty && actionUrl != null) {
+      metaWidgets.add(
+        _ActionPill(
+          label: 'Redeem $code ↗',
+          bgColor: SuzuColors.moonGold.withValues(alpha: 0.15),
+          borderColor: SuzuColors.moonGold.withValues(alpha: 0.45),
+          textColor: SuzuColors.moonGold,
+          onTap: () => onOpenUrl(actionUrl),
+        ),
+      );
+      metaWidgets.add(
+        _ActionPill(
+          label: 'Copy',
+          bgColor: Colors.transparent,
+          borderColor: SuzuColors.border,
+          textColor: SuzuColors.textSecondary,
+          onTap: () => onCopyCode(code),
+        ),
+      );
+    } else if (code.isNotEmpty) {
+      metaWidgets.add(
+        _ActionPill(
+          label: 'Copy $code',
+          bgColor: SuzuColors.moonGold.withValues(alpha: 0.15),
+          borderColor: SuzuColors.moonGold.withValues(alpha: 0.45),
+          textColor: SuzuColors.moonGold,
+          onTap: () => onCopyCode(code),
+        ),
+      );
+    } else if (actionUrl != null) {
+      metaWidgets.add(
+        _ActionPill(
+          label: 'Open ↗',
+          bgColor: SuzuColors.frost.withValues(alpha: 0.12),
+          borderColor: SuzuColors.frost.withValues(alpha: 0.35),
+          textColor: SuzuColors.frost,
+          onTap: () => onOpenUrl(actionUrl),
+        ),
+      );
     }
 
     return Opacity(
-      opacity: done ? 0.55 : 1.0,
-      child: Card(
-        child: InkWell(
+      opacity: isDone ? 0.62 : (isUpcoming ? 0.92 : 1.0),
+      child: Container(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
-            child: Row(
-              children: [
-                if (item.targetCount > 1)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: (done ? SuzuColors.ok : accent).withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: (done ? SuzuColors.ok : accent).withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Text(
-                      '$eff/${item.targetCount}',
-                      style: TextStyle(
-                        color: done ? SuzuColors.ok : accent,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                    ),
-                  )
-                else
-                  Icon(
-                    done
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: done ? SuzuColors.ok : accent,
-                    size: 22,
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          decoration: done ? TextDecoration.lineThrough : null,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (item.subtitle != null && item.subtitle!.isNotEmpty)
-                            item.subtitle!,
-                          if (resetHint != null) resetHint,
-                        ].join(' • '),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: SuzuColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (onOpenUrl != null)
-                  IconButton(
-                    tooltip: 'Open link',
-                    iconSize: 18,
-                    onPressed: onOpenUrl,
-                    icon: const Icon(Icons.open_in_new_rounded),
-                  ),
-                PopupMenuButton<String>(
-                  iconSize: 18,
-                  onSelected: (v) {
-                    if (v == 'edit') onEdit();
-                    if (v == 'reset') onReset();
-                    if (v == 'delete') onDelete();
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit')),
-                    PopupMenuItem(value: 'reset', child: Text('Reset progress')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+          border: Border.all(color: SuzuColors.border),
+          color: isDone
+              ? SuzuColors.surface.withValues(alpha: 0.72)
+              : SuzuColors.surface,
+          gradient: isCriticalLive && !isDone
+              ? LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  stops: const [0.0, 0.45],
+                  colors: [
+                    SuzuColors.critical.withValues(alpha: 0.10),
+                    SuzuColors.surface,
                   ],
+                )
+              : null,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x52040812),
+              blurRadius: 20,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (eventAccent != null)
+                  Container(width: 3, color: eventAccent),
+                Expanded(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: onToggle,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildLeftControl(eff, isDone),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 3),
+                                          child: Text(
+                                            item.title,
+                                            style: TextStyle(
+                                              fontSize: 15.5,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.3,
+                                              color: isDone
+                                                  ? SuzuColors.textSecondary
+                                                  : SuzuColors.textPrimary,
+                                              decoration: isDone
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: 30,
+                                        height: 30,
+                                        child: IconButton(
+                                          padding: EdgeInsets.zero,
+                                          tooltip: 'Edit',
+                                          iconSize: 16,
+                                          color: SuzuColors.textSecondary,
+                                          onPressed: onEdit,
+                                          icon: const Icon(Icons.edit_outlined),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (item.subtitle != null &&
+                                      item.subtitle!.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      item.subtitle!,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: SuzuColors.textSecondary,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
+                                  if (metaWidgets.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: metaWidgets,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -743,31 +1042,148 @@ class _RoutineTile extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildLeftControl(int eff, bool isDone) {
+    if (item.targetCount > 1) {
+      return Container(
+        constraints: const BoxConstraints(minWidth: 52, minHeight: 34),
+        margin: const EdgeInsets.only(top: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: isDone
+              ? SuzuColors.ok.withValues(alpha: 0.20)
+              : SuzuColors.frost.withValues(alpha: 0.12),
+          border: Border.all(
+            color: isDone
+                ? SuzuColors.ok
+                : SuzuColors.frost.withValues(alpha: 0.45),
+          ),
+        ),
+        child: Text(
+          '$eff/${item.targetCount}',
+          style: TextStyle(
+            color: isDone ? SuzuColors.ok : SuzuColors.frost,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: 34,
+      height: 34,
+      margin: const EdgeInsets.only(top: 2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isDone
+            ? SuzuColors.ok.withValues(alpha: 0.20)
+            : SuzuColors.bg.withValues(alpha: 0.55),
+        border: Border.all(
+          width: 2,
+          color: isDone
+              ? SuzuColors.ok
+              : SuzuColors.frost.withValues(alpha: 0.45),
+        ),
+      ),
+      child: isDone
+          ? const Icon(Icons.check_rounded, size: 18, color: SuzuColors.ok)
+          : null,
+    );
+  }
 }
 
-class _EmptyCard extends StatelessWidget {
-  const _EmptyCard({required this.message, this.onAction, this.actionLabel});
+class _MetaBadge extends StatelessWidget {
+  const _MetaBadge({
+    required this.label,
+    this.dotColor,
+    this.bgColor = SuzuColors.surfaceHigh,
+    this.borderColor,
+    this.textColor = SuzuColors.textSecondary,
+  });
 
-  final String message;
-  final VoidCallback? onAction;
-  final String? actionLabel;
+  final String label;
+  final Color? dotColor;
+  final Color bgColor;
+  final Color? borderColor;
+  final Color textColor;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(color: SuzuColors.textSecondary, fontSize: 13),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(999),
+        border: borderColor != null ? Border.all(color: borderColor!) : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dotColor != null) ...[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
               ),
             ),
-            if (onAction != null && actionLabel != null)
-              TextButton(onPressed: onAction, child: Text(actionLabel!)),
+            const SizedBox(width: 5),
           ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: textColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionPill extends StatelessWidget {
+  const _ActionPill({
+    required this.label,
+    required this.bgColor,
+    required this.borderColor,
+    required this.textColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color bgColor;
+  final Color borderColor;
+  final Color textColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: borderColor),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: textColor,
+            ),
+          ),
         ),
       ),
     );

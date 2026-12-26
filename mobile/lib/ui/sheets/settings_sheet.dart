@@ -79,10 +79,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
               children: [
                 Text(
                   'Server Sync & Widget',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: SuzuColors.moonGold,
+                      ),
                 ),
                 const Spacer(),
                 IconButton(

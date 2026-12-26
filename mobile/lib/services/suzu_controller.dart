@@ -44,6 +44,7 @@ class SuzuController extends ChangeNotifier {
   String? _selectedGameId;
   bool _showCompletedRoutines = false;
   SyncState _syncState = SyncState.localPreview;
+  DateTime? _lastSyncedAtLocal;
 
   String get serverUrl => _serverUrl;
   String get apiToken => _apiToken;
@@ -51,7 +52,9 @@ class SuzuController extends ChangeNotifier {
   Set<String> get dirtyItemIds => Set<String>.unmodifiable(_dirtyItemIds);
   String? get selectedGameId => _selectedGameId;
   bool get showCompletedRoutines => _showCompletedRoutines;
+  bool get showCompleted => _showCompletedRoutines;
   SyncState get syncState => _syncState;
+  DateTime? get lastSyncedAtLocal => _lastSyncedAtLocal;
   DateTime get nowUtc => _nowProvider().toUtc();
 
   bool get hasServerAuth => _serverUrl.trim().isNotEmpty && _apiToken.trim().isNotEmpty;
@@ -72,6 +75,7 @@ class SuzuController extends ChangeNotifier {
       if (item.archived || item.kind != ItemKind.event) return false;
       if (_selectedGameId != null && item.gameId != _selectedGameId) return false;
       if (ResetEngine.isEventExpired(item, now)) return false;
+      if (ResetEngine.isCompleted(item, rules, now)) return false;
       return true;
     }).toList();
     list.sort((a, b) => ResetEngine.compareEvents(a, b, rules, now));
@@ -111,6 +115,26 @@ class SuzuController extends ChangeNotifier {
       return ResetEngine.isCompleted(item, rules, now);
     }).toList();
     list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return list;
+  }
+
+  List<SuzuItem> get completedItems {
+    final now = nowUtc;
+    final rules = rulesById;
+    final list = _snapshot.items.where((item) {
+      if (item.archived) return false;
+      if (_selectedGameId != null && item.gameId != _selectedGameId) return false;
+      if (item.kind == ItemKind.event && ResetEngine.isEventExpired(item, now)) {
+        return false;
+      }
+      return ResetEngine.isCompleted(item, rules, now);
+    }).toList();
+    list.sort((a, b) {
+      if (a.kind != b.kind) {
+        return a.kind == ItemKind.event ? -1 : 1;
+      }
+      return a.sortOrder.compareTo(b.sortOrder);
+    });
     return list;
   }
 
@@ -234,6 +258,7 @@ class SuzuController extends ChangeNotifier {
       }
       _dirtyItemIds.remove(id);
       _syncState = SyncState.synced;
+      _lastSyncedAtLocal = DateTime.now();
       notifyListeners();
       await _persistLocal();
     } on SuzuApiException catch (e) {
@@ -275,6 +300,7 @@ class SuzuController extends ChangeNotifier {
       }
       _dirtyItemIds.remove(item.id);
       _syncState = SyncState.synced;
+      _lastSyncedAtLocal = DateTime.now();
       notifyListeners();
       await _persistLocal();
     } on SuzuApiException catch (e) {
@@ -374,6 +400,7 @@ class SuzuController extends ChangeNotifier {
     try {
       _snapshot = await _pullOrFlushDirty(client);
       _syncState = SyncState.synced;
+      _lastSyncedAtLocal = DateTime.now();
       notifyListeners();
       await _persistLocal();
     } on SuzuApiException catch (e) {
@@ -407,6 +434,7 @@ class SuzuController extends ChangeNotifier {
       await client.checkHealth();
       _snapshot = await _pullOrFlushDirty(client);
       _syncState = SyncState.synced;
+      _lastSyncedAtLocal = DateTime.now();
       notifyListeners();
       await _persistLocal();
       return 'Connected to server and synced ${_snapshot.items.length} items!';
@@ -444,6 +472,7 @@ class SuzuController extends ChangeNotifier {
       _dirtyItemIds.clear();
       _snapshot = merged;
       _syncState = SyncState.synced;
+      _lastSyncedAtLocal = DateTime.now();
       notifyListeners();
       await _persistLocal();
       return 'Pushed local tasks to server (${merged.items.length} items now synced).';

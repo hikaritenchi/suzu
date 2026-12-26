@@ -16,23 +16,25 @@ class AddGameSheet extends StatefulWidget {
 class _AddGameSheetState extends State<AddGameSheet> {
   final _nameCtrl = TextEditingController();
   final _shortCtrl = TextEditingController();
-  String _accentHex = '#C4B5FD';
+  String? _presetId;
+  String _accentHex = '#A78BFA';
   late String _defaultRuleId;
 
   static const _swatches = [
     '#7DD3FC',
     '#FDE68A',
-    '#C4B5FD',
-    '#86EFAC',
-    '#FDA4AF',
-    '#FDBA74',
+    '#A78BFA',
+    '#6EE7B7',
+    '#FB7185',
+    '#FB923C',
   ];
 
+  // Matches GAME_PRESETS in server/public/app.js so web & mobile share identical game IDs
   static const _quickPresets = [
-    ('Final Fantasy XIV', 'FFXIV', '#C4B5FD', 'ffxiv-daily'),
-    ('Genshin Impact', 'Genshin', '#86EFAC', 'hoyo-na-daily'),
-    ('Honkai: Star Rail', 'HSR', '#FDE68A', 'hoyo-na-daily'),
-    ('Zenless Zone Zero', 'ZZZ', '#FDBA74', 'hoyo-na-daily'),
+    ('ffxiv', 'Final Fantasy XIV', 'FFXIV', '#A78BFA', 'ffxiv-daily'),
+    ('honkai-star-rail', 'Honkai: Star Rail', 'HSR', '#FDE68A', 'hoyo-na-daily'),
+    ('genshin-impact', 'Genshin Impact', 'Genshin', '#6EE7B7', 'hoyo-na-daily'),
+    ('zenless-zone-zero', 'Zenless Zone Zero', 'ZZZ', '#FB923C', 'hoyo-na-daily'),
   ];
 
   @override
@@ -55,10 +57,11 @@ class _AddGameSheetState extends State<AddGameSheet> {
     final shortName = _shortCtrl.text.trim().isEmpty
         ? (name.length > 8 ? name.substring(0, 8) : name)
         : _shortCtrl.text.trim();
-    final slug = name
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-|-$'), '');
+    final slug = _presetId ??
+        name
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+            .replaceAll(RegExp(r'^-|-$'), '');
     final game = Game(
       id: slug.isEmpty ? 'game-${DateTime.now().millisecondsSinceEpoch}' : slug,
       name: name,
@@ -87,10 +90,10 @@ class _AddGameSheetState extends State<AddGameSheet> {
               children: [
                 Text(
                   'Add Game',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: SuzuColors.moonGold,
+                      ),
                 ),
                 const Spacer(),
                 IconButton(
@@ -110,14 +113,15 @@ class _AddGameSheetState extends State<AddGameSheet> {
               runSpacing: 8,
               children: _quickPresets.map((preset) {
                 return ActionChip(
-                  label: Text(preset.$2),
+                  label: Text(preset.$3),
                   onPressed: () {
                     setState(() {
-                      _nameCtrl.text = preset.$1;
-                      _shortCtrl.text = preset.$2;
-                      _accentHex = preset.$3;
-                      if (rules.any((r) => r.id == preset.$4)) {
-                        _defaultRuleId = preset.$4;
+                      _presetId = preset.$1;
+                      _nameCtrl.text = preset.$2;
+                      _shortCtrl.text = preset.$3;
+                      _accentHex = preset.$4;
+                      if (rules.any((r) => r.id == preset.$5)) {
+                        _defaultRuleId = preset.$5;
                       }
                     });
                   },
@@ -127,6 +131,7 @@ class _AddGameSheetState extends State<AddGameSheet> {
             const SizedBox(height: 14),
             TextField(
               controller: _nameCtrl,
+              onChanged: (_) => _presetId = null,
               decoration: const InputDecoration(labelText: 'Game name'),
             ),
             const SizedBox(height: 12),

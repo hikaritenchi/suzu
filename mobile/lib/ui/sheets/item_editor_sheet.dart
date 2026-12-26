@@ -26,6 +26,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
   late String _gameId;
   late String _resetRuleId;
   late int _targetCount;
+  DateTime? _startsAtUtc;
   DateTime? _endsAtUtc;
 
   late final TextEditingController _titleCtrl;
@@ -52,8 +53,9 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
         gameDefaultRule ??
         (rules.isNotEmpty ? rules.first.id : 'petit-na-daily');
     _targetCount = e?.targetCount ?? 1;
+    _startsAtUtc = e?.startsAtUtc;
     _endsAtUtc = e?.endsAtUtc ??
-        (_kind == ItemKind.event
+        (_kind == ItemKind.event && e == null
             ? widget.controller.nowUtc.add(const Duration(days: 7))
             : null);
 
@@ -72,28 +74,50 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
     super.dispose();
   }
 
-  Future<void> _pickCustomDeadline() async {
-    final initialLocal = (_endsAtUtc ?? widget.controller.nowUtc.add(const Duration(days: 3))).toLocal();
+  Future<DateTime?> _pickDateTime(DateTime initialUtc, {required int defaultHour, required int defaultMinute}) async {
+    final initialLocal = initialUtc.toLocal();
     final date = await showDatePicker(
       context: context,
       initialDate: initialLocal,
       firstDate: DateTime(2025),
       lastDate: DateTime(2035),
     );
-    if (date == null || !mounted) return;
+    if (date == null || !mounted) return null;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initialLocal),
     );
-    if (!mounted) return;
+    if (!mounted) return null;
     final pickedLocal = DateTime(
       date.year,
       date.month,
       date.day,
-      time?.hour ?? 23,
-      time?.minute ?? 59,
+      time?.hour ?? defaultHour,
+      time?.minute ?? defaultMinute,
     );
-    setState(() => _endsAtUtc = pickedLocal.toUtc());
+    return pickedLocal.toUtc();
+  }
+
+  Future<void> _pickEndsAt() async {
+    final picked = await _pickDateTime(
+      _endsAtUtc ?? widget.controller.nowUtc.add(const Duration(days: 3)),
+      defaultHour: 23,
+      defaultMinute: 59,
+    );
+    if (picked != null && mounted) {
+      setState(() => _endsAtUtc = picked);
+    }
+  }
+
+  Future<void> _pickStartsAt() async {
+    final picked = await _pickDateTime(
+      _startsAtUtc ?? widget.controller.nowUtc.add(const Duration(days: 1)),
+      defaultHour: 0,
+      defaultMinute: 0,
+    );
+    if (picked != null && mounted) {
+      setState(() => _startsAtUtc = picked);
+    }
   }
 
   void _setDeadlinePreset(Duration delta) {
@@ -124,6 +148,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
             externalUrl: url.isEmpty ? null : url,
             resetRuleId: needsResetRule ? _resetRuleId : null,
             targetCount: _targetCount,
+            startsAtUtc: _kind == ItemKind.event ? _startsAtUtc : null,
             endsAtUtc: _kind == ItemKind.event ? _endsAtUtc : null,
             updatedAtUtc: now,
           )
@@ -138,6 +163,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
             externalUrl: url.isEmpty ? null : url,
             resetRuleId: needsResetRule ? _resetRuleId : null,
             targetCount: _targetCount,
+            startsAtUtc: _kind == ItemKind.event ? _startsAtUtc : null,
             endsAtUtc: _kind == ItemKind.event ? _endsAtUtc : null,
             source: 'manual',
             sortOrder: widget.controller.snapshot.items.length * 10 + 100,
@@ -145,6 +171,13 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
           );
 
     await widget.controller.saveItem(item, isNew: !_isEditing);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _delete() async {
+    final existing = widget.existing;
+    if (existing == null) return;
+    await widget.controller.deleteItem(existing.id);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -164,11 +197,11 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
             Row(
               children: [
                 Text(
-                  _isEditing ? 'Edit Item' : 'Add to Suzu',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  _isEditing ? 'Edit Item' : 'Add Item',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: SuzuColors.moonGold,
+                      ),
                 ),
                 const Spacer(),
                 IconButton(
@@ -196,7 +229,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
                 final next = selection.first;
                 setState(() {
                   _kind = next;
-                  if (next == ItemKind.event && _endsAtUtc == null) {
+                  if (next == ItemKind.event && !_isEditing && _endsAtUtc == null) {
                     _endsAtUtc = widget.controller.nowUtc.add(const Duration(days: 7));
                   }
                 });
@@ -210,7 +243,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
               decoration: InputDecoration(
                 labelText: _kind == ItemKind.event ? 'Event or code title' : 'Task title',
                 hintText: _kind == ItemKind.event
-                    ? 'e.g. New Year Holiday Event'
+                    ? 'e.g. Redeem Code or Holiday Event'
                     : 'e.g. Water crops & flowers',
               ),
             ),
@@ -218,7 +251,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
             TextField(
               controller: _subtitleCtrl,
               decoration: const InputDecoration(
-                labelText: 'Note / reward (optional)',
+                labelText: 'Subtitle / notes (optional)',
               ),
             ),
             const SizedBox(height: 12),
@@ -255,7 +288,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
                   ),
                   ButtonSegment(
                     value: EventMode.dailyDuringEvent,
-                    label: Text('Daily until end'),
+                    label: Text('Daily during event'),
                   ),
                 ],
                 selected: {_eventMode},
@@ -266,7 +299,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
                 controller: _promoCtrl,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(
-                  labelText: 'Redeem / promo code (optional)',
+                  labelText: 'Promo code (optional)',
                   hintText: 'e.g. PEPXMAS1225',
                 ),
               ),
@@ -298,9 +331,37 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.calendar_today, size: 15),
-                    label: const Text('Pick date'),
-                    onPressed: _pickCustomDeadline,
+                    label: const Text('Pick end'),
+                    onPressed: _pickEndsAt,
                   ),
+                  if (_endsAtUtc != null)
+                    ActionChip(
+                      label: const Text('Clear'),
+                      onPressed: () => setState(() => _endsAtUtc = null),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Starts at (Upcoming): ${_startsAtUtc != null ? _formatLocalDateTime(_startsAtUtc!) : 'Immediate'}',
+                      style: const TextStyle(
+                        color: SuzuColors.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _pickStartsAt,
+                    child: const Text('Pick'),
+                  ),
+                  if (_startsAtUtc != null)
+                    TextButton(
+                      onPressed: () => setState(() => _startsAtUtc = null),
+                      child: const Text('Clear'),
+                    ),
                 ],
               ),
             ],
@@ -309,7 +370,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
               controller: _urlCtrl,
               keyboardType: TextInputType.url,
               decoration: InputDecoration(
-                labelText: 'Link / redeem URL (optional)',
+                labelText: 'External link / redeem URL (optional)',
                 hintText: _kind == ItemKind.event
                     ? 'Auto-filled for HoYo codes if blank'
                     : 'https://...',
@@ -318,7 +379,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
             if (_kind == ItemKind.routine || _eventMode == EventMode.dailyDuringEvent) ...[
               const SizedBox(height: 12),
               InputDecorator(
-                decoration: const InputDecoration(labelText: 'Reset clock'),
+                decoration: const InputDecoration(labelText: 'Reset schedule'),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: rules.any((r) => r.id == _resetRuleId)
@@ -360,9 +421,30 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _save,
-              child: Text(_isEditing ? 'Save Changes' : 'Add Item'),
+            Row(
+              children: [
+                if (_isEditing)
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SuzuColors.critical,
+                      side: BorderSide(
+                        color: SuzuColors.critical.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    onPressed: _delete,
+                    child: const Text('Delete'),
+                  ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _save,
+                  child: const Text('Save'),
+                ),
+              ],
             ),
           ],
         ),

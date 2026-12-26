@@ -46,14 +46,37 @@ private class SuzuRemoteViewsFactory(
         views.setTextViewText(R.id.widget_item_title, row.title)
         views.setTextViewText(R.id.widget_item_badge, row.badgeText)
 
-        val (bgRes, textColor) = when (row.badgeStyle) {
-            BadgeStyle.CRITICAL -> R.drawable.suzu_badge_critical to Color.parseColor("#FB7185")
-            BadgeStyle.SOON -> R.drawable.suzu_badge_soon to Color.parseColor("#FBBF24")
-            BadgeStyle.EVENT -> R.drawable.suzu_badge_event to Color.parseColor("#7DD3FC")
-            BadgeStyle.ROUTINE -> R.drawable.suzu_badge_routine to Color.parseColor("#94A3B8")
+        val (bgRes, textColor, accentColor) = when (row.badgeStyle) {
+            BadgeStyle.CRITICAL -> Triple(
+                R.drawable.suzu_badge_critical,
+                Color.parseColor("#FB7185"),
+                Color.parseColor("#FB7185")
+            )
+            BadgeStyle.SOON -> Triple(
+                R.drawable.suzu_badge_soon,
+                Color.parseColor("#FBBF24"),
+                Color.parseColor("#FBBF24")
+            )
+            BadgeStyle.EVENT -> Triple(
+                R.drawable.suzu_badge_gold,
+                Color.parseColor("#FDE68A"),
+                Color.parseColor("#FDE68A")
+            )
+            BadgeStyle.ROUTINE -> Triple(
+                R.drawable.suzu_badge_routine,
+                Color.parseColor("#94A3B8"),
+                Color.TRANSPARENT
+            )
         }
         views.setInt(R.id.widget_item_badge, "setBackgroundResource", bgRes)
         views.setTextColor(R.id.widget_item_badge, textColor)
+
+        if (row.isEvent) {
+            views.setViewVisibility(R.id.widget_item_accent, View.VISIBLE)
+            views.setInt(R.id.widget_item_accent, "setBackgroundColor", accentColor)
+        } else {
+            views.setViewVisibility(R.id.widget_item_accent, View.GONE)
+        }
 
         val toggleFillIn = Intent().apply {
             putExtra(SuzuWidgetProvider.EXTRA_WIDGET_OP, SuzuWidgetProvider.OP_TOGGLE)
@@ -63,7 +86,18 @@ private class SuzuRemoteViewsFactory(
 
         if (row.actionUrl != null) {
             views.setViewVisibility(R.id.widget_item_open, View.VISIBLE)
-            views.setTextViewText(R.id.widget_item_open, row.actionLabel ?: "Open ↗")
+            val label = row.actionLabel ?: "Open ↗"
+            views.setTextViewText(R.id.widget_item_open, label)
+            val isRedeem = label.startsWith("Redeem")
+            views.setInt(
+                R.id.widget_item_open,
+                "setBackgroundResource",
+                if (isRedeem) R.drawable.suzu_badge_gold else R.drawable.suzu_badge_event
+            )
+            views.setTextColor(
+                R.id.widget_item_open,
+                Color.parseColor(if (isRedeem) "#FDE68A" else "#7DD3FC")
+            )
             val openFillIn = Intent().apply {
                 putExtra(SuzuWidgetProvider.EXTRA_WIDGET_OP, SuzuWidgetProvider.OP_OPEN_URL)
                 putExtra(SuzuWidgetProvider.EXTRA_ITEM_ID, row.id)
