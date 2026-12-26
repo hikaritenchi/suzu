@@ -1,0 +1,18 @@
+{
+  "name": "Suzu",
+  "short_name": "Suzu",
+  "description": "Cozy multi-game event & daily/weekly reset tracker",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0F1420",
+  "theme_color": "#0F1420",
+  "icons": [
+    {
+      "src": "./icons/suzu-bell.svg?v=2",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

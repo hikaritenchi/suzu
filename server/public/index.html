@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <script>
+    if (window.location.pathname === "/suzu") {
+      window.location.replace("/suzu/" + window.location.search + window.location.hash);
+    }
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F1420" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Suzu — Events &amp; Dailies</title>
+  <link rel="icon" type="image/svg+xml" href="./icons/suzu-bell.svg?v=2" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icons/suzu-bell.svg?v=2" alt="Suzu bell" class="brand-icon" />
+        <div class="brand-text">
+          <h1>Suzu</h1>
+          <span id="syncStatus" class="sync-status">Connecting…</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="refreshBtn" class="icon-btn" type="button" title="Refresh now" aria-label="Refresh">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button id="tokenBtn" class="icon-btn" type="button" title="Server Token" aria-label="Server Token">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="7.5" cy="15.5" r="4.5"/>
+            <path d="m21 2-9.6 9.6"/>
+            <path d="m15.5 7.5 3 3L22 7l-3-3"/>
+          </svg>
+        </button>
+        <button id="addItemBtn" class="btn-primary" type="button">+ Add</button>
+      </div>
+    </header>
+
+    <nav id="gameChips" class="game-chips" aria-label="Game filter"></nav>
+
+    <main id="mainContent" class="main-content">
+      <section id="eventsSection" class="section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-dot dot-gold"></span>
+            <h2>Active Events</h2>
+            <span id="eventsCount" class="count-pill">0</span>
+          </div>
+        </div>
+        <div id="eventsList" class="card-list"></div>
+      </section>
+
+      <section id="routinesSection" class="section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-dot dot-frost"></span>
+            <h2>Dailies &amp; Weeklies</h2>
+            <span id="routinesCount" class="count-pill">0</span>
+          </div>
+          <span id="nextResetBadge" class="reset-countdown"></span>
+        </div>
+        <div id="routinesList" class="card-list"></div>
+      </section>
+
+      <section id="completedSection" class="section hidden">
+        <button id="completedToggle" class="completed-toggle" type="button" aria-expanded="false">
+          <span class="completed-toggle-left">
+            <span class="chevron" id="completedChevron">▸</span>
+            <span>Completed</span>
+            <span id="completedCount" class="count-pill">0</span>
+          </span>
+        </button>
+        <div id="completedList" class="card-list hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Passcode / Token Modal -->
+  <div id="tokenModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tokenModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tokenModalTitle">Unlock Suzu</h3>
+        <button class="icon-btn modal-close" data-close-modal="tokenModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc">Paste your <code>SUZU_TOKEN</code> from your Suzu server to sync your events and dailies.</p>
+      <form id="tokenForm" class="form-stack">
+        <label class="field">
+          <span>Passcode Token</span>
+          <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste SUZU_TOKEN…" required />
+        </label>
+        <p id="tokenError" class="error-text hidden"></p>
+        <div class="modal-footer">
+          <button type="submit" class="btn-primary full-width">Connect &amp; Sync</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Item Modal -->
+  <div id="itemModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="itemModalTitle">Add Item</h3>
+        <button class="icon-btn modal-close" data-close-modal="itemModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="itemForm" class="form-stack">
+        <input id="itemIdInput" type="hidden" />
+
+        <div class="segmented" role="radiogroup" aria-label="Item type">
+          <button type="button" class="seg-btn active" data-kind="event">Time-Limited Event</button>
+          <button type="button" class="seg-btn" data-kind="routine">Recurring Task</button>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Game</span>
+            <select id="itemGameSelect" required></select>
+          </label>
+          <label class="field" id="eventModeField">
+            <span>Event Mode</span>
+            <select id="itemEventModeSelect">
+              <option value="one_time">One-time (Code / Claim)</option>
+              <option value="daily_during_event">Daily during event</option>
+            </select>
+          </label>
+          <label class="field hidden" id="targetCountField">
+            <span>Target Count</span>
+            <input id="itemTargetCountInput" type="number" min="1" max="999" value="1" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Title</span>
+          <input id="itemTitleInput" type="text" maxlength="240" placeholder="e.g. Redeem Code or Daily Check-In" required />
+        </label>
+
+        <label class="field">
+          <span>Subtitle / Notes (optional)</span>
+          <input id="itemSubtitleInput" type="text" maxlength="400" placeholder="Rewards or short reminder…" />
+        </label>
+
+        <label class="field" id="resetRuleField">
+          <span>Reset Schedule</span>
+          <select id="itemResetRuleSelect"></select>
+        </label>
+
+        <div id="eventOnlyFields" class="form-stack">
+          <div class="field">
+            <span>Quick Deadline Presets</span>
+            <div class="preset-row">
+              <button type="button" class="preset-chip" data-deadline-hours="24">+24h</button>
+              <button type="button" class="preset-chip" data-deadline-hours="72">+3d</button>
+              <button type="button" class="preset-chip" data-deadline-hours="168">+7d</button>
+              <button type="button" class="preset-chip" data-deadline-hours="336">+14d</button>
+              <button type="button" class="preset-chip preset-clear" data-deadline-hours="0">Clear</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Ends At (your local time)</span>
+              <input id="itemEndsAtInput" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span>Starts At (optional, for Upcoming)</span>
+              <input id="itemStartsAtInput" type="datetime-local" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Promo Code (optional)</span>
+            <input id="itemPromoCodeInput" type="text" maxlength="120" placeholder="e.g. PEPXMAS1225" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>External Link / Redeem URL (optional)</span>
+          <input id="itemExternalUrlInput" type="url" maxlength="1000" placeholder="https://…" />
+        </label>
+
+        <p id="itemError" class="error-text hidden"></p>
+
+        <div class="modal-footer spread">
+          <button id="deleteItemBtn" type="button" class="btn-danger hidden">Delete</button>
+          <div class="footer-right">
+            <button type="button" class="btn-ghost" data-close-modal="itemModal">Cancel</button>
+            <button type="submit" class="btn-primary">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Game Modal -->
+  <div id="gameModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="gameModalTitle">Add Game</h3>
+        <button class="icon-btn modal-close" data-close-modal="gameModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="field">
+        <span>Quick Presets</span>
+        <div class="preset-row">
+          <button type="button" class="preset-chip" data-game-preset="ffxiv">FFXIV</button>
+          <button type="button" class="preset-chip" data-game-preset="hsr">HSR</button>
+          <button type="button" class="preset-chip" data-game-preset="genshin">Genshin</button>
+          <button type="button" class="preset-chip" data-game-preset="zzz">ZZZ</button>
+        </div>
+      </div>
+      <form id="gameForm" class="form-stack">
+        <input id="gameIdInput" type="hidden" />
+        <label class="field">
+          <span>Game Name</span>
+          <input id="gameNameInput" type="text" maxlength="120" placeholder="e.g. Final Fantasy XIV" required />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Short Label</span>
+            <input id="gameShortNameInput" type="text" maxlength="40" placeholder="e.g. FFXIV" required />
+          </label>
+          <label class="field">
+            <span>Accent Color</span>
+            <input id="gameColorInput" type="color" value="#7DD3FC" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Default Reset Rule</span>
+          <select id="gameDefaultRuleSelect"></select>
+        </label>
+        <p id="gameError" class="error-text hidden"></p>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" data-close-modal="gameModal">Cancel</button>
+          <button type="submit" class="btn-primary">Add Game</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
