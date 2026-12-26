@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top ring of the suzu chime bell -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FDE68A"
+        android:strokeWidth="4.5"
+        android:pathData="M54,24 A5.5,5.5 0 1,0 54,35 A5.5,5.5 0 1,0 54,24 Z" />
+    <!-- Main golden chime bell sphere -->
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M54,33 A24,24 0 1,0 54,81 A24,24 0 1,0 54,33 Z" />
+    <!-- Subtle equator ridge -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D97706"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="2.8"
+        android:pathData="M31.5,55.5 L76.5,55.5" />
+    <!-- Dark crescent-moon cutout slit on lower half -->
+    <path
+        android:fillColor="#0F1420"
+        android:pathData="M48,60 A9,9 0 1,0 62,69 A7.2,7.2 0 1,1 48,60 Z" />
+    <!-- Frost-cyan 4-point snow sparkle -->
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M74,28 Q74,35 81,35 Q74,35 74,42 Q74,35 67,35 Q74,35 74,28 Z" />
+</vector>
