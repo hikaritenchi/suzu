@@ -74,6 +74,17 @@ REDEEM_URL_TEMPLATES: dict[str, str] = {
     "zzz": "https://zenless.hoyoverse.com/redemption?code={code}",
 }
 
+ENNEAD_CODE_FEEDS: dict[str, str] = {
+    "genshin-impact": "https://api.ennead.cc/mihoyo/genshin/codes",
+    "genshin": "https://api.ennead.cc/mihoyo/genshin/codes",
+    "honkai-star-rail": "https://api.ennead.cc/mihoyo/starrail/codes",
+    "hsr": "https://api.ennead.cc/mihoyo/starrail/codes",
+    "zenless-zone-zero": "https://api.ennead.cc/mihoyo/zenless/codes",
+    "zzz": "https://api.ennead.cc/mihoyo/zenless/codes",
+}
+
+PREMIUM_REWARD_KEYWORDS = ("primogem", "stellar jade", "polychrome", "lucasprout", "intertwined", "master tape")
+
 SKIP_TITLE_KEYWORDS = (
     "account penalty",
     "winners announcement",
@@ -757,12 +768,131 @@ class SuzuLocalClient:
         )
 
 
+def _fetch_ennead_json(url: str, timeout: float = 10.0) -> dict[str, Any]:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "SuzuTracker/1.1", "Accept": "application/json"},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def fetch_ennead_promo_items(
+    game_id: str,
+    existing_items: list[Mapping[str, Any]],
+    *,
+    seen: dict[str, dict[str, Any]],
+    now_dt: datetime,
+    fetch_json_fn: Any = None,
+    logger: Optional[logging.Logger] = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Fetch active HoYo promo codes from api.ennead.cc (catches 24h livestream codes)."""
+    log = logger or logging.getLogger("suzu.event_discovery")
+    feed_url = ENNEAD_CODE_FEEDS.get(game_id.lower())
+    if not feed_url:
+        return [], 0
+
+    try:
+        data = (fetch_json_fn or _fetch_ennead_json)(feed_url)
+    except Exception as exc:
+        log.warning("[%s] Promo-code feed fetch failed (%s): %s", game_id, feed_url, exc)
+        return [], 0
+
+    active_rows = data.get("active") if isinstance(data, Mapping) else None
+    if not isinstance(active_rows, list):
+        return [], 0
+
+    now_str = format_utc(now_dt)
+    prefix = GAME_ID_PREFIXES.get(game_id.lower(), game_id[:8].lower())
+    existing_ids = {str(i.get("id") or "") for i in existing_items}
+    existing_codes = {
+        str(i.get("promoCode") or "").strip().upper()
+        for i in existing_items
+        if i.get("gameId") == game_id and i.get("promoCode")
+    }
+
+    new_items: list[dict[str, Any]] = []
+    processed = 0
+
+    for entry in active_rows:
+        if not isinstance(entry, Mapping):
+            continue
+        code = str(entry.get("code") or "").strip().upper()
+        if not PROMO_CODE_RE.match(code):
+            continue
+
+        variants = [
+            str(v).strip().upper()
+            for v in (entry.get("variants") or [])
+            if isinstance(v, str) and PROMO_CODE_RE.match(v.strip().upper())
+        ]
+        all_codes = {code, *variants}
+        seen_key = f"ennead:{game_id.lower()}:{code}"
+
+        # Skip if already seen once (prevents deleted/dismissed codes from reappearing)
+        if seen_key in seen or any(f"ennead:{game_id.lower()}:{v}" in seen for v in variants):
+            continue
+
+        rewards_raw = entry.get("rewards") or []
+        rewards = [str(r).strip() for r in rewards_raw if str(r).strip()]
+        subtitle = ", ".join(rewards)[:180] if rewards else None
+
+        item_id = f"{prefix}-code-{code.lower()}"
+        already_in_suzu = item_id in existing_ids or bool(all_codes & existing_codes)
+
+        seen[seen_key] = {
+            "seenAtUtc": now_str,
+            "code": code,
+            "variants": variants,
+            "extractedIds": [] if already_in_suzu else [item_id],
+        }
+        processed += 1
+
+        if already_in_suzu:
+            continue
+
+        rewards_lower = (subtitle or "").lower()
+        is_premium = any(kw in rewards_lower for kw in PREMIUM_REWARD_KEYWORDS)
+
+        new_item = {
+            "id": item_id,
+            "gameId": game_id,
+            "kind": "event",
+            "eventMode": "one_time",
+            "title": f"Redeem Code: {code}",
+            "subtitle": subtitle,
+            "promoCode": code,
+            "externalUrl": _resolve_redeem_url(game_id, code),
+            "resetRuleId": None,
+            "targetCount": 1,
+            "progressCount": 0,
+            "progressUpdatedAtUtc": None,
+            "startsAtUtc": None,
+            "endsAtUtc": None,
+            "source": "auto",
+            "automationStatus": None,
+            "sortOrder": 2 if is_premium else 4,
+            "archived": False,
+            "updatedAtUtc": now_str,
+        }
+        new_items.append(new_item)
+        existing_ids.add(item_id)
+        existing_codes.update(all_codes)
+
+    if new_items:
+        log.info("[%s] Discovered %d new active promo code(s) from code feed", game_id, len(new_items))
+    return new_items, processed
+
+
 def discover_for_bootstrap(
     bootstrap: Mapping[str, Any],
     extractor: Any,
     *,
     seen: dict[str, dict[str, Any]],
     fetch_notices_fn: Any = None,
+    fetch_codes_fn: Any = None,
+    codes_only: bool = False,
     max_posts_per_game: int = 8,
     now_dt: Optional[datetime] = None,
     logger: Optional[logging.Logger] = None,
@@ -782,6 +912,23 @@ def discover_for_bootstrap(
         game_name = str(game.get("name") or game_id).strip()
         default_rule = game.get("defaultResetRuleId")
 
+        # 1. Fast structured active promo-code feed (Genshin / HSR / ZZZ — catches 24h livestream codes)
+        if game_id.lower() in ENNEAD_CODE_FEEDS:
+            code_items, code_proc = fetch_ennead_promo_items(
+                game_id,
+                existing_items + new_items,
+                seen=seen,
+                now_dt=current_dt,
+                fetch_json_fn=fetch_codes_fn,
+                logger=log,
+            )
+            new_items.extend(code_items)
+            processed += code_proc
+
+        if codes_only:
+            continue
+
+        # 2. Official news/event feed + local LLM extraction
         if fetch_notices_fn is not None:
             notices = fetch_notices_fn(game, seen, max_posts_per_game)
         elif game_id.lower() in HOYOLAB_GAME_GIDS:
@@ -874,6 +1021,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Ignore seen cache for this run.",
     )
     parser.add_argument(
+        "--codes-only",
+        action="store_true",
+        help="Only poll fast JSON promo-code feeds (skip Ollama post extraction).",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="Echo log lines to stdout when available.",
@@ -907,6 +1059,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         bootstrap,
         extractor,
         seen=seen,
+        codes_only=args.codes_only,
         max_posts_per_game=max(1, args.max_posts_per_game),
         logger=log,
     )

@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
+from app import db
+from app.models import GameCreateModel
 from workers.event_discovery import (
     NoticePost,
     discover_for_bootstrap,
     extract_hoyolab_post_text,
+    fetch_ennead_promo_items,
     load_seen_cache,
     sanitize_extracted_items,
     save_seen_cache,
@@ -300,6 +305,83 @@ class EventDiscoveryTests(unittest.TestCase):
             items[1]["externalUrl"],
             "https://www.twitch.tv/directory/category/petit-planet",
         )
+
+    def test_create_game_auto_seeds_genshin_starter_dailies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_file = Path(tmp) / "suzu.db"
+            with patch.dict(os.environ, {"SUZU_DB_PATH": str(db_file)}, clear=False):
+                db.init_db()
+                db.create_game(
+                    GameCreateModel(
+                        id="genshin-impact",
+                        name="Genshin Impact",
+                        shortName="Genshin",
+                        accentColor="#6EE7B7",
+                        defaultResetRuleId="hoyo-na-daily",
+                        sortOrder=10,
+                    )
+                )
+                boot = db.get_bootstrap()
+                gi_items = [i for i in boot["items"] if i["gameId"] == "genshin-impact"]
+                gi_ids = {i["id"] for i in gi_items}
+                self.assertIn("genshin-hoyolab-checkin", gi_ids)
+                self.assertIn("genshin-commissions", gi_ids)
+                self.assertIn("genshin-resin", gi_ids)
+                self.assertIn("genshin-weekly-bosses", gi_ids)
+                self.assertEqual(len(gi_items), 7)
+
+    def test_ennead_promo_feed_dedups_variants_and_respects_seen_cache(self) -> None:
+        now_dt = datetime(2026, 12, 27, 4, 0, 0, tzinfo=timezone.utc)
+        sample_feed = {
+            "active": [
+                {
+                    "code": "PJ2KEBRAYSRM",
+                    "variants": ["QYJWQVRI39BE"],
+                    "rewards": ["Primogem ×60", "Adventurer's Experience ×5"],
+                },
+                {
+                    "code": "ANASTASYA",
+                    "variants": [],
+                    "rewards": ["Mora ×20000"],
+                },
+            ]
+        }
+        seen: dict = {}
+        existing = [
+            {
+                "id": "gi-code-existing",
+                "gameId": "genshin-impact",
+                "kind": "event",
+                "promoCode": "QYJWQVRI39BE",
+            }
+        ]
+        items1, proc1 = fetch_ennead_promo_items(
+            "genshin-impact",
+            existing,
+            seen=seen,
+            now_dt=now_dt,
+            fetch_json_fn=lambda _u: sample_feed,
+        )
+        # PJ2KEBRAYSRM skipped because variant QYJWQVRI39BE is already in Suzu; ANASTASYA imported
+        self.assertEqual(proc1, 2)
+        self.assertEqual(len(items1), 1)
+        self.assertEqual(items1[0]["id"], "gi-code-anastasya")
+        self.assertEqual(
+            items1[0]["externalUrl"],
+            "https://genshin.hoyoverse.com/en/gift?code=ANASTASYA",
+        )
+        self.assertEqual(items1[0]["subtitle"], "Mora ×20000")
+
+        # Second run with empty existing list (e.g. user deleted ANASTASYA) must not re-add it
+        items2, proc2 = fetch_ennead_promo_items(
+            "genshin-impact",
+            [],
+            seen=seen,
+            now_dt=now_dt,
+            fetch_json_fn=lambda _u: sample_feed,
+        )
+        self.assertEqual(proc2, 0)
+        self.assertEqual(items2, [])
 
 
 if __name__ == "__main__":

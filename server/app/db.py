@@ -33,6 +33,231 @@ PETIT_PLANET_CHECKIN_URL = (
     "#/pages/index?act_id=e202611201450041&biz=planet"
 )
 
+GAME_STARTER_ITEMS: dict[str, list[dict[str, Any]]] = {
+    "genshin-impact": [
+        {
+            "id": "genshin-hoyolab-checkin",
+            "title": "HoYoLAB Daily Check-In",
+            "subtitle": "Daily web check-in rewards",
+            "externalUrl": "https://act.hoyolab.com/ys/event/signin-sea-v3/index.html?act_id=e202102251931481",
+            "resetRuleId": "hoyolab-daily",
+            "targetCount": 1,
+            "sortOrder": 10,
+        },
+        {
+            "id": "genshin-commissions",
+            "title": "Daily Commissions & Katheryne Bonus",
+            "subtitle": "4 Encounter Points / Commissions + claim Adventurers' Guild bonus",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 20,
+        },
+        {
+            "id": "genshin-resin",
+            "title": "Spend Original Resin",
+            "subtitle": "Domains, Ley Lines, Bosses, or Condensed Resin (cap 200)",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 30,
+        },
+        {
+            "id": "genshin-teapot",
+            "title": "Serenitea Pot: Realm Currency & Bounty",
+            "subtitle": "Collect Tubby Realm Currency & Companionship EXP",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 40,
+        },
+        {
+            "id": "genshin-expeditions",
+            "title": "Dispatch Expeditions",
+            "subtitle": None,
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 50,
+        },
+        {
+            "id": "genshin-weekly-bosses",
+            "title": "Weekly Trounce Domains (30-Resin Discounts)",
+            "subtitle": "3 half-cost weekly boss claims",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-weekly",
+            "targetCount": 3,
+            "sortOrder": 60,
+        },
+        {
+            "id": "genshin-weekly-reputation",
+            "title": "Weekly Reputation / Tribal Bounties & Transformer",
+            "subtitle": "Weekly requests, bounties & 7-day Parametric Transformer",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-weekly",
+            "targetCount": 1,
+            "sortOrder": 70,
+        },
+    ],
+    "honkai-star-rail": [
+        {
+            "id": "hsr-hoyolab-checkin",
+            "title": "HoYoLAB Daily Check-In",
+            "subtitle": "Daily web check-in rewards",
+            "externalUrl": "https://act.hoyolab.com/bbs/event/signin/hkrpg/index.html?act_id=e202303301540311",
+            "resetRuleId": "hoyolab-daily",
+            "targetCount": 1,
+            "sortOrder": 10,
+        },
+        {
+            "id": "hsr-daily-training",
+            "title": "Daily Training (500 Activity)",
+            "subtitle": "Claim all 500 activity points for 60 Stellar Jades",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 20,
+        },
+        {
+            "id": "hsr-trailblaze-power",
+            "title": "Spend Trailblaze Power",
+            "subtitle": "Calyxes, Caverns, Stagnant Shadows (cap 300)",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 30,
+        },
+        {
+            "id": "hsr-assignments",
+            "title": "Claim & Re-dispatch Assignments",
+            "subtitle": None,
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 40,
+        },
+        {
+            "id": "hsr-echo-of-war",
+            "title": "Echo of War (Weekly Bosses)",
+            "subtitle": "3 weekly attempts",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-weekly",
+            "targetCount": 3,
+            "sortOrder": 50,
+        },
+        {
+            "id": "hsr-divergent-universe",
+            "title": "Divergent / Simulated Universe Weekly Points",
+            "subtitle": "Weekly progression & planar ornaments",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-weekly",
+            "targetCount": 1,
+            "sortOrder": 60,
+        },
+    ],
+    "zenless-zone-zero": [
+        {
+            "id": "zzz-hoyolab-checkin",
+            "title": "HoYoLAB Daily Check-In",
+            "subtitle": "Daily web check-in rewards",
+            "externalUrl": "https://act.hoyolab.com/bbs/event/signin/zzz/e202406031448091.html?act_id=e202406031448091",
+            "resetRuleId": "hoyolab-daily",
+            "targetCount": 1,
+            "sortOrder": 10,
+        },
+        {
+            "id": "zzz-errands",
+            "title": "Daily Errands (400 Engagement) & Coffee",
+            "subtitle": "Scratch Card, Video Store, Coff Cafe + 60 Polychromes",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 20,
+        },
+        {
+            "id": "zzz-battery",
+            "title": "Spend Battery Charge",
+            "subtitle": "HIA Club, Routine Cleanup, Combat Simulation (cap 240)",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-daily",
+            "targetCount": 1,
+            "sortOrder": 30,
+        },
+        {
+            "id": "zzz-hollow-zero",
+            "title": "Hollow Zero Weekly Bounties",
+            "subtitle": "Weekly investigation points & Polychromes",
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-weekly",
+            "targetCount": 1,
+            "sortOrder": 40,
+        },
+        {
+            "id": "zzz-notorious-hunt",
+            "title": "Notorious Hunt (3 Free Weekly Runs)",
+            "subtitle": None,
+            "externalUrl": None,
+            "resetRuleId": "hoyo-na-weekly",
+            "targetCount": 3,
+            "sortOrder": 50,
+        },
+    ],
+    "ffxiv": [
+        {
+            "id": "ffxiv-roulettes",
+            "title": "Daily Duty Roulettes",
+            "subtitle": "Expert / Leveling / Frontline tomestones",
+            "externalUrl": None,
+            "resetRuleId": "ffxiv-daily",
+            "targetCount": 1,
+            "sortOrder": 10,
+        },
+        {
+            "id": "ffxiv-allied-society",
+            "title": "Allied Society Daily Quests",
+            "subtitle": None,
+            "externalUrl": None,
+            "resetRuleId": "ffxiv-daily",
+            "targetCount": 1,
+            "sortOrder": 20,
+        },
+        {
+            "id": "ffxiv-mini-cactpot",
+            "title": "Gold Saucer Mini Cactpot & Retainer Ventures",
+            "subtitle": None,
+            "externalUrl": None,
+            "resetRuleId": "ffxiv-daily",
+            "targetCount": 1,
+            "sortOrder": 30,
+        },
+        {
+            "id": "ffxiv-weekly-tomes",
+            "title": "Weekly Capped Tomestones & Custom Deliveries",
+            "subtitle": None,
+            "externalUrl": None,
+            "resetRuleId": "ffxiv-weekly",
+            "targetCount": 1,
+            "sortOrder": 40,
+        },
+        {
+            "id": "ffxiv-wondrous-tails",
+            "title": "Wondrous Tails & Weekly Raid Lockouts",
+            "subtitle": None,
+            "externalUrl": None,
+            "resetRuleId": "ffxiv-weekly",
+            "targetCount": 1,
+            "sortOrder": 50,
+        },
+    ],
+}
+
+GAME_STARTER_ALIASES: dict[str, str] = {
+    "genshin": "genshin-impact",
+    "hsr": "honkai-star-rail",
+    "zzz": "zenless-zone-zero",
+    "final-fantasy-xiv": "ffxiv",
+}
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS reset_rules (
     id TEXT PRIMARY KEY,
@@ -688,6 +913,60 @@ def delete_item(item_id: str) -> bool:
         return cursor.rowcount > 0
 
 
+def _seed_starter_items_for_game(conn: sqlite3.Connection, game_id: str) -> None:
+    canonical = GAME_STARTER_ALIASES.get(game_id.lower(), game_id.lower())
+    templates = GAME_STARTER_ITEMS.get(canonical)
+    if not templates:
+        return
+    existing_count = conn.execute(
+        "SELECT COUNT(*) FROM items WHERE game_id = ?", (game_id,)
+    ).fetchone()[0]
+    if existing_count > 0:
+        return
+
+    known_rules = {
+        r[0] for r in conn.execute("SELECT id FROM reset_rules").fetchall()
+    }
+    now_str = utc_now_str()
+    rows = []
+    for tpl in templates:
+        rule_id = tpl["resetRuleId"] if tpl["resetRuleId"] in known_rules else None
+        rows.append(
+            (
+                tpl["id"],
+                game_id,
+                "routine",
+                None,
+                tpl["title"],
+                tpl["subtitle"],
+                None,
+                tpl["externalUrl"],
+                rule_id,
+                int(tpl["targetCount"]),
+                0,
+                None,
+                None,
+                None,
+                "seed",
+                None,
+                int(tpl["sortOrder"]),
+                0,
+                now_str,
+            )
+        )
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO items (
+            id, game_id, kind, event_mode, title, subtitle, promo_code, external_url,
+            reset_rule_id, target_count, progress_count, progress_updated_at_utc,
+            starts_at_utc, ends_at_utc, source, automation_status_json,
+            sort_order, archived, updated_at_utc
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
+    )
+
+
 def create_game(payload: GameCreateModel) -> dict[str, Any]:
     game_id = (payload.id or "").strip() or _slugify(payload.name, prefix="game")
     short_name = (payload.shortName or "").strip() or payload.name[:16].strip()
@@ -715,6 +994,7 @@ def create_game(payload: GameCreateModel) -> dict[str, Any]:
                 1 if payload.archived else 0,
             ),
         )
+        _seed_starter_items_for_game(conn, game_id)
         row = conn.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
         return _row_to_game(row)
 

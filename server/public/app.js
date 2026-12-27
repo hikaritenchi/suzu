@@ -374,6 +374,12 @@
       );
     }
 
+    if (state.selectedGameId !== "all") {
+      parts.push(
+        `<button type="button" class="chip chip-pause" id="pauseGameBtn" title="Pause / hide this game">Pause</button>`
+      );
+    }
+
     parts.push(
       `<button type="button" class="chip chip-add" id="openAddGameBtn">+ Game</button>`
     );
@@ -829,8 +835,36 @@
     openModal("itemModal");
   }
 
+  function renderPausedGamesBox() {
+    const box = $("pausedGamesBox");
+    if (!box) return;
+    const paused = state.games.filter((g) => g.archived);
+    if (!paused.length) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    box.classList.remove("hidden");
+    box.innerHTML = [
+      `<span class="paused-games-label">Paused Games</span>`,
+      ...paused.map(
+        (g) => `
+          <div class="paused-game-row">
+            <span><span class="chip-dot" style="display:inline-block;margin-right:6px;background:${escapeHtml(
+              g.accentColor || "#7DD3FC"
+            )}"></span>${escapeHtml(g.name)}</span>
+            <button type="button" class="preset-chip" data-resume-game="${escapeHtml(
+              g.id
+            )}">Resume</button>
+          </div>
+        `
+      ),
+    ].join("");
+  }
+
   function openAddGameModal() {
     populateSelects();
+    renderPausedGamesBox();
     $("gameIdInput").value = "";
     $("gameNameInput").value = "";
     $("gameShortNameInput").value = "";
@@ -900,8 +934,28 @@
       });
     });
 
-    // Game filter chips & + Game
-    $("gameChips").addEventListener("click", (e) => {
+    // Game filter chips, Pause, & + Game
+    $("gameChips").addEventListener("click", async (e) => {
+      const pauseBtn = e.target.closest("#pauseGameBtn");
+      if (pauseBtn && state.selectedGameId !== "all") {
+        const game = getGamesById()[state.selectedGameId];
+        if (!game) return;
+        try {
+          await apiRequest(`/games/${encodeURIComponent(game.id)}`, {
+            method: "PATCH",
+            body: { archived: true },
+          });
+          game.archived = true;
+          state.selectedGameId = "all";
+          renderAll();
+          showToast(`Paused ${game.name} (resume anytime in + Game)`);
+        } catch (err) {
+          if (err.message !== "unauthorized") {
+            showToast(`Pause failed: ${err.message}`);
+          }
+        }
+        return;
+      }
       const addBtn = e.target.closest("#openAddGameBtn");
       if (addBtn) {
         openAddGameModal();
@@ -913,6 +967,32 @@
         renderAll();
       }
     });
+
+    // Resume paused game from + Game modal
+    const pausedBox = $("pausedGamesBox");
+    if (pausedBox) {
+      pausedBox.addEventListener("click", async (e) => {
+        const resumeBtn = e.target.closest("[data-resume-game]");
+        if (!resumeBtn) return;
+        const gameId = resumeBtn.dataset.resumeGame;
+        try {
+          await apiRequest(`/games/${encodeURIComponent(gameId)}`, {
+            method: "PATCH",
+            body: { archived: false },
+          });
+          const g = getGamesById()[gameId];
+          if (g) g.archived = false;
+          state.selectedGameId = gameId;
+          closeModal("gameModal");
+          renderAll();
+          showToast(`Resumed ${g ? g.name : gameId}`);
+        } catch (err) {
+          if (err.message !== "unauthorized") {
+            showToast(`Resume failed: ${err.message}`);
+          }
+        }
+      });
+    }
 
     // Item cards delegation
     $("mainContent").addEventListener("click", (e) => {
@@ -1083,11 +1163,10 @@
           },
         });
         if (data.game) {
-          state.games.push(data.game);
           state.selectedGameId = data.game.id;
         }
         closeModal("gameModal");
-        renderAll();
+        await loadBootstrap(true);
         showToast(`Added ${name}`);
       } catch (err) {
         if (err.message !== "unauthorized") {
