@@ -148,15 +148,22 @@ STRICT FILTERING RULES:
 1. INCLUDE ONLY:
    - Literal promo/redemption codes explicitly printed in the post (type="promo_code", eventMode="one_time", promoCode="<EXACT CODE>"). NEVER invent, guess, or placeholder a promoCode! If a post only says "participate to unlock a redemption code" without printing the actual code string, set promoCode=null and treat it as type="playable_event" ONLY if every participant gets a guaranteed in-game reward.
    - Playable time-limited reward events with a deadline (in-game seasonal events, limited web reward events, Twitch Drops reward campaigns, FFXIV seasonal/Moogle Treasure Trove events).
-2. EXCLUDE (return {"items": []}):
+2. EVENT MODE SELECTION ("one_time" vs "daily_during_event"):
+   - DEFAULT to eventMode="one_time" for any event, code, web/social participation reward, or account-linking step that only needs to be completed ONCE per campaign (for example, "All participants are guaranteed to receive X").
+   - Use eventMode="daily_during_event" ONLY when the event explicitly requires or benefits from daily recurring tasks/check-ins (daily web mini-game stamina/check-ins, in-game daily event quests, or daily Twitch Drops stream watching).
+3. MULTI-STEP / TWITCH DROPS DECOMPOSITION (2 TASKS):
+   - When a Twitch Drops campaign (or multi-step event) gives BOTH a one-time account-linking URL AND a Twitch category/stream watch URL (or recurring daily play URL), return TWO items in "items":
+     1) type="playable_event", eventMode="one_time", title="Twitch Drops: Link Account", subtitle="Link game & Twitch accounts once before watching", externalUrl="<account-link URL>"
+     2) type="playable_event", eventMode="daily_during_event", title="Twitch Drops: Watch <Game> Streams", subtitle="<watch duration & key rewards>", externalUrl="<https://www.twitch.tv/directory/category/... URL>"
+4. EXCLUDE (return {"items": []}):
    - Gacha/banner/wish/warp announcements, character or weapon trials, paid Battle Pass / Travel Pass / store sales.
-   - Social media sweepstakes, raffles, giveaways, art/video/content submission contests ("win a share of", "lucky winners", "submission event", "social media event").
+   - Pure RNG sweepstakes, raffles, giveaways, or art/video/content submission contests where rewards only go to a limited number of randomly selected winners ("randomly selected as winners", "winning spots", "total prize pool", "win a share of", "lucky winners", "submission event") with NO guaranteed in-game reward for all participants. (Note: if a post guarantees an in-game reward to ALL participants AND also mentions a bonus merchandise lucky draw, KEEP the guaranteed participation reward as eventMode="one_time".)
    - Permanent game features, tools, trailers, merch, maintenance, bug fixes, or posts with NO actionable time-limited reward.
-3. TIMESTAMPS:
+5. TIMESTAMPS:
    - Always format startsAtUtc and endsAtUtc strictly as UTC ISO-8601 YYYY-MM-DDTHH:MM:SSZ (convert UTC-5 / UTC+8 / PST / JST offsets accurately to UTC).
    - If the post announces a future event ahead of launch, ALWAYS populate startsAtUtc.
    - If no deadline is stated at all, set endsAtUtc to null.
-4. Keep titles clean (no emojis or "[Prize Event]" clutter). Return {"items": []} if nothing qualifies."""
+6. Keep titles clean (no emojis or "[Prize Event]" clutter). Return {"items": []} if nothing qualifies."""
 
 
 @dataclass
@@ -482,7 +489,7 @@ class OllamaExtractor:
         self,
         base_url: str = "http://127.0.0.1:11434",
         model: str = "gemma4:12b",
-        timeout: float = 120.0,
+        timeout: float = 180.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -506,7 +513,7 @@ class OllamaExtractor:
             "stream": False,
             "think": False,
             "format": "json",
-            "options": {"temperature": 0.1, "num_ctx": 4096, "num_predict": 768},
+            "options": {"temperature": 0.1, "num_predict": 768},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
@@ -598,7 +605,7 @@ def sanitize_extracted_items(
     prefix = GAME_ID_PREFIXES.get(notice.game_id.lower(), notice.game_id[:8].lower())
 
     accepted: list[dict[str, Any]] = []
-    combined_existing = list(existing_items)
+    seen_sibling_keys: set[tuple[str, str, str]] = set()
 
     for idx, raw in enumerate(raw_items):
         item_type = str(raw.get("type") or "").strip().lower()
@@ -671,7 +678,10 @@ def sanitize_extracted_items(
 
         if item_id in existing_ids:
             continue
-        if _is_duplicate_event(title, promo_code, notice.game_id, combined_existing):
+        sibling_key = (title.lower(), promo_code or "", external_url or "")
+        if sibling_key in seen_sibling_keys:
+            continue
+        if _is_duplicate_event(title, promo_code, notice.game_id, existing_items):
             continue
 
         reset_rule_id = (
@@ -701,7 +711,7 @@ def sanitize_extracted_items(
         }
         accepted.append(new_item)
         existing_ids.add(item_id)
-        combined_existing.append(new_item)
+        seen_sibling_keys.add(sibling_key)
 
     return accepted
 

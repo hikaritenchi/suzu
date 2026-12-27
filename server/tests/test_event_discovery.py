@@ -249,6 +249,58 @@ class EventDiscoveryTests(unittest.TestCase):
             self.assertEqual(items2, [])
             self.assertEqual(extractor.calls, ["102"])
 
+    def test_splits_twitch_drops_into_link_onetime_and_watch_daily(self) -> None:
+        now_dt = datetime(2026, 12, 27, 2, 0, 0, tzinfo=timezone.utc)
+        notice = NoticePost(
+            provider="hoyolab",
+            post_id="47757005",
+            game_id="petit-planet",
+            game_name="Petit Planet",
+            title="Watch streams, earn rewards! Twitch Drops",
+            body=(
+                "Step 1: Link accounts https://hoyo.link/n6UKWGGRO\n"
+                "Step 2: Watch https://www.twitch.tv/directory/category/petit-planet"
+            ),
+            url="https://www.hoyolab.com/article/47757005",
+        )
+        raw_llm = [
+            {
+                "type": "playable_event",
+                "title": "Twitch Drops: Link Account",
+                "subtitle": "Link Petit Planet and Twitch accounts once",
+                "eventMode": "one_time",
+                "endsAtUtc": "2027-01-06T15:59:00Z",
+                "externalUrl": "https://hoyo.link/n6UKWGGRO",
+            },
+            {
+                "type": "playable_event",
+                "title": "Twitch Drops: Watch Petit Planet Streams",
+                "subtitle": "Watch 15-120m total for Lucasprout x20 & mats",
+                "eventMode": "daily_during_event",
+                "endsAtUtc": "2027-01-06T15:59:00Z",
+                "externalUrl": "https://www.twitch.tv/directory/category/petit-planet",
+            },
+        ]
+        items = sanitize_extracted_items(
+            raw_llm,
+            notice,
+            default_reset_rule_id="petit-na-daily",
+            existing_items=[],
+            now_dt=now_dt,
+        )
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]["id"], "pp-auto-47757005")
+        self.assertEqual(items[0]["eventMode"], "one_time")
+        self.assertIsNone(items[0]["resetRuleId"])
+        self.assertEqual(items[0]["externalUrl"], "https://hoyo.link/n6UKWGGRO")
+        self.assertEqual(items[1]["id"], "pp-auto-47757005-1")
+        self.assertEqual(items[1]["eventMode"], "daily_during_event")
+        self.assertEqual(items[1]["resetRuleId"], "petit-na-daily")
+        self.assertEqual(
+            items[1]["externalUrl"],
+            "https://www.twitch.tv/directory/category/petit-planet",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

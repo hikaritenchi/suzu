@@ -451,7 +451,17 @@
         );
       }
       if (item.eventMode === "daily_during_event") {
-        metaParts.push(`<span class="badge">Daily</span>`);
+        if (!isUpcoming && item.resetRuleId && rulesById[item.resetRuleId]) {
+          const rule = rulesById[item.resetRuleId];
+          const { nextResetUtcMs } = computeResetWindow(nowMs, rule);
+          metaParts.push(
+            `<span class="badge">Daily • ${escapeHtml(
+              formatDuration(nextResetUtcMs - nowMs)
+            )}</span>`
+          );
+        } else {
+          metaParts.push(`<span class="badge">Daily</span>`);
+        }
       }
     } else if (item.resetRuleId && rulesById[item.resetRuleId]) {
       const rule = rulesById[item.resetRuleId];
@@ -582,6 +592,8 @@
           completedItems.push(entry);
         } else if (isUpcoming) {
           activeUpcomingEvents.push(entry);
+        } else if (item.eventMode === "daily_during_event") {
+          activeRoutines.push(entry);
         } else {
           activeLiveEvents.push(entry);
         }
