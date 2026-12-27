@@ -19,7 +19,7 @@
 
 body {
   margin: 0;
-  width: 360px;
+  width: 370px;
   background:
     radial-gradient(ellipse 90% 45% at 50% -12%, rgba(125, 211, 252, 0.14), transparent 70%),
     radial-gradient(ellipse 45% 28% at 92% 4%, rgba(253, 230, 138, 0.1), transparent 65%),
@@ -37,7 +37,7 @@ body {
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .topbar {
@@ -69,24 +69,37 @@ body {
 
 .phase-label {
   display: block;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 
-.link-pill {
-  padding: 5px 10px;
+.summary-pill {
+  padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(253, 230, 138, 0.42);
-  background: rgba(253, 230, 138, 0.14);
-  color: var(--gold);
-  text-decoration: none;
-  font-size: 11.5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.link-pill:hover {
-  background: rgba(253, 230, 138, 0.24);
+.summary-pill.ok {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--ok);
+}
+
+.summary-pill.warn {
+  border-color: rgba(251, 191, 36, 0.42);
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--warn);
+}
+
+.summary-pill.danger {
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.14);
+  color: var(--danger);
 }
 
 .card {
@@ -144,8 +157,89 @@ body {
   background: var(--frost);
 }
 
+.games-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.game-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(15, 20, 32, 0.58);
+  border: 1px solid var(--border);
+}
+
+.game-row.danger {
+  border-color: rgba(251, 113, 133, 0.42);
+  background: rgba(251, 113, 133, 0.08);
+}
+
+.game-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.game-name {
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.game-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.game-msg {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 155px;
+}
+
+.game-msg.ok {
+  color: var(--ok);
+}
+
+.game-msg.warn {
+  color: var(--warn);
+}
+
+.game-msg.danger {
+  color: var(--danger);
+}
+
+.game-link {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 230, 138, 0.38);
+  background: rgba(253, 230, 138, 0.12);
+  color: var(--gold);
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.game-link:hover {
+  background: rgba(253, 230, 138, 0.24);
+}
+
 .detail-msg {
-  margin: 2px 0 0;
+  margin: 0;
   padding: 8px 10px;
   border-radius: 10px;
   background: rgba(15, 20, 32, 0.65);
@@ -163,8 +257,8 @@ body {
 
 .actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 6px;
   margin-top: 2px;
 }
 
@@ -174,13 +268,14 @@ button, input {
 }
 
 .btn-primary {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 35px;
+  padding: 0 10px;
   border-radius: 10px;
   border: 1px solid rgba(125, 211, 252, 0.45);
   background: linear-gradient(135deg, rgba(125, 211, 252, 0.24), rgba(56, 189, 248, 0.14));
   color: var(--frost);
   font-weight: 600;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -189,13 +284,14 @@ button, input {
 }
 
 .btn-ghost {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 35px;
+  padding: 0 8px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text);
   font-weight: 500;
+  font-size: 11.5px;
   cursor: pointer;
 }
 

@@ -19,6 +19,7 @@ const PROFILES = [
   {
     itemId: "pp-hoyolab-checkin",
     label: "Petit Planet",
+    shortLabel: "Petit Planet",
     actId: "e202611201450041",
     apiBase: "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os",
     signgame: "hyg",
@@ -27,6 +28,7 @@ const PROFILES = [
   {
     itemId: "genshin-hoyolab-checkin",
     label: "Genshin Impact",
+    shortLabel: "Genshin",
     actId: "e202102251931481",
     apiBase: "https://sg-hk4e-api.hoyolab.com/event/sol",
     signgame: null,
@@ -36,6 +38,7 @@ const PROFILES = [
   {
     itemId: "hsr-hoyolab-checkin",
     label: "Honkai: Star Rail",
+    shortLabel: "Star Rail",
     actId: "e202303301540311",
     apiBase: "https://sg-public-api.hoyolab.com/event/luna/os",
     signgame: "hkrpg",
@@ -45,6 +48,7 @@ const PROFILES = [
   {
     itemId: "zzz-hoyolab-checkin",
     label: "Zenless Zone Zero",
+    shortLabel: "ZZZ",
     actId: "e202406031448091",
     apiBase: "https://sg-act-nap-api.hoyolab.com/event/luna/zzz/os",
     signgame: "zzz",
@@ -631,9 +635,19 @@ async function runCycle({ manual = false } = {}) {
       return summary;
     }
 
+    const activeGameIds = new Set(
+      (bootstrap.games || [])
+        .filter((g) => g && g.id && !g.archived)
+        .map((g) => g.id)
+    );
     const itemsById = new Map();
     for (const item of bootstrap.items || []) {
-      if (item && item.id && !item.archived) {
+      if (
+        item &&
+        item.id &&
+        !item.archived &&
+        (activeGameIds.size === 0 || activeGameIds.has(item.gameId))
+      ) {
         itemsById.set(item.id, item);
       }
     }
@@ -646,11 +660,12 @@ async function runCycle({ manual = false } = {}) {
         const res = await checkInProfile(profile, item, windowInfo, config, cookieInfo, {
           manual,
         });
-        results.push(res);
+        results.push({ ...res, shortLabel: profile.shortLabel });
       } catch (err) {
         results.push({
           itemId: profile.itemId,
           label: profile.label,
+          shortLabel: profile.shortLabel,
           outcome: "error",
           message: err.message || String(err),
           webUrl: profile.webUrl,
@@ -761,11 +776,79 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const windowInfo = computeHoyolabWindow();
       let serverCookieStatus = config.lastCookieServerStatus;
       let serverError = null;
+      let liveGames = null;
 
       if (config.serverUrl && config.apiToken) {
         try {
-          serverCookieStatus = await suzuFetch(config, "/api/integrations/hoyolab/status");
+          const [cookieRes, bootstrap] = await Promise.all([
+            suzuFetch(config, "/api/integrations/hoyolab/status"),
+            suzuFetch(config, "/api/bootstrap"),
+          ]);
+          serverCookieStatus = cookieRes;
           await chrome.storage.local.set({ lastCookieServerStatus: serverCookieStatus });
+
+          const activeGameIds = new Set(
+            (bootstrap.games || [])
+              .filter((g) => g && g.id && !g.archived)
+              .map((g) => g.id)
+          );
+          const itemsById = new Map();
+          for (const item of bootstrap.items || []) {
+            if (
+              item &&
+              item.id &&
+              !item.archived &&
+              (activeGameIds.size === 0 || activeGameIds.has(item.gameId))
+            ) {
+              itemsById.set(item.id, item);
+            }
+          }
+
+          const lastById = new Map(
+            ((config.lastCycle && config.lastCycle.results) || []).map((r) => [
+              r.itemId,
+              r,
+            ])
+          );
+
+          liveGames = [];
+          for (const profile of PROFILES) {
+            const item = itemsById.get(profile.itemId);
+            if (!item) continue;
+            const target = Math.max(1, Number(item.targetCount || 1));
+            const effective = computeItemEffectiveCount(item, windowInfo.windowStartUtcMs);
+            const auto = item.automationStatus;
+            const autoState = (auto && auto.state) || "";
+            const hasAlert = Boolean(autoState && autoState !== "idle" && autoState !== "ok");
+            const prev = lastById.get(profile.itemId);
+
+            let outcome = "pending";
+            let message = "Pending";
+            if (hasAlert) {
+              outcome = autoState;
+              message = (auto && auto.message) || autoState;
+            } else if (effective >= target) {
+              outcome = "already_completed";
+              message =
+                prev &&
+                ["signed", "already_signed_remote"].includes(prev.outcome) &&
+                prev.message
+                  ? prev.message
+                  : "Completed ✓";
+            } else if (prev && prev.outcome === "browser_not_logged_in" && !cookieInfo.loggedIn) {
+              outcome = "browser_not_logged_in";
+              message = "Sign in to HoYoLAB";
+            }
+
+            liveGames.push({
+              itemId: profile.itemId,
+              label: profile.label,
+              shortLabel: profile.shortLabel,
+              outcome,
+              message,
+              webUrl: profile.webUrl,
+            });
+          }
         } catch (err) {
           serverError =
             err.status === 401
@@ -787,6 +870,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         serverError,
         windowInfo,
         lastCycle: config.lastCycle,
+        liveGames,
         scheduledWakeupMs: config.scheduledWakeupMs,
         checkinUrl: PETIT_PLANET_CHECKIN_URL,
       });
@@ -847,6 +931,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       try {
         const result = await syncCookiesToServer({ force: true });
         sendResponse({ ok: result.ok, result });
+      } catch (err) {
+        sendResponse({ ok: false, error: err.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === "syncNotesNow") {
+    (async () => {
+      try {
+        const config = await readConfig();
+        if (!config.serverUrl || !config.apiToken) {
+          sendResponse({ ok: false, error: "Configure Server URL and SUZU_TOKEN first." });
+          return;
+        }
+        const result = await suzuFetch(config, "/api/integrations/hoyolab/sync-notes", {
+          method: "POST",
+        });
+        sendResponse({ ok: true, result });
       } catch (err) {
         sendResponse({ ok: false, error: err.message || String(err) });
       }

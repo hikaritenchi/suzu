@@ -39,13 +39,72 @@ function phaseDescription(windowInfo) {
   return "Primary browser check-in window";
 }
 
+function outcomeStyle(outcome) {
+  if (["signed", "already_signed_remote", "already_completed"].includes(outcome)) {
+    return "ok";
+  }
+  if (["captcha_blocked", "error"].includes(outcome)) {
+    return "danger";
+  }
+  if (["needs_reauth", "browser_not_logged_in", "pending"].includes(outcome)) {
+    return "warn";
+  }
+  return "frost";
+}
+
+function renderGamesList(games) {
+  const listEl = $("gamesList");
+  listEl.textContent = "";
+  if (!games || games.length === 0) {
+    listEl.classList.add("hidden");
+    return;
+  }
+  listEl.classList.remove("hidden");
+
+  for (const g of games) {
+    const cls = outcomeStyle(g.outcome);
+    const row = document.createElement("div");
+    row.className = cls === "danger" ? "game-row danger" : "game-row";
+
+    const left = document.createElement("div");
+    left.className = "game-left";
+    const dot = document.createElement("span");
+    dot.className = `dot ${cls}`;
+    const name = document.createElement("span");
+    name.className = "game-name";
+    name.textContent = g.shortLabel || g.label || g.itemId;
+    left.appendChild(dot);
+    left.appendChild(name);
+
+    const right = document.createElement("div");
+    right.className = "game-right";
+    const msg = document.createElement("span");
+    msg.className = `game-msg ${cls}`;
+    msg.textContent = g.message || g.outcome;
+    msg.title = g.message || g.outcome;
+    right.appendChild(msg);
+
+    if (g.webUrl) {
+      const link = document.createElement("a");
+      link.className = "game-link";
+      link.href = g.webUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "↗";
+      link.title = `Open ${g.label || g.shortLabel} check-in`;
+      right.appendChild(link);
+    }
+
+    row.appendChild(left);
+    row.appendChild(right);
+    listEl.appendChild(row);
+  }
+}
+
 function renderStatus(data) {
   if (!data) return;
 
   $("phaseLabel").textContent = phaseDescription(data.windowInfo);
-  if (data.checkinUrl) {
-    $("openCheckinLink").href = data.checkinUrl;
-  }
 
   // Chrome HoYoLAB cookie state
   if (data.browserCookie && data.browserCookie.loggedIn) {
@@ -76,43 +135,49 @@ function renderStatus(data) {
     setDotValue($("serverCookieStatus"), "warn", "Not synced yet");
   }
 
-  // Today's check-in state
-  const cycle = data.lastCycle;
+  // Per-game rows & summary pill
+  const games =
+    Array.isArray(data.liveGames) && data.liveGames.length > 0
+      ? data.liveGames
+      : (data.lastCycle && data.lastCycle.results) || [];
+  renderGamesList(games);
+
+  const pill = $("overallPill");
+  pill.className = "summary-pill";
   const detailEl = $("detailMessage");
   detailEl.classList.remove("danger");
 
   if (!data.configured) {
-    setDotValue($("checkinStatus"), "", "Setup required");
-    detailEl.textContent = "Expand Server Connection below and enter your Suzu Server URL and SUZU_TOKEN.";
+    pill.textContent = "Setup";
+    detailEl.textContent =
+      "Expand Server Connection below and enter your Suzu Server URL and SUZU_TOKEN.";
     detailEl.classList.remove("hidden");
   } else if (data.serverError) {
-    setDotValue($("checkinStatus"), "danger", "Disconnected");
+    pill.textContent = "Offline";
+    pill.classList.add("danger");
     detailEl.textContent = data.serverError;
     detailEl.classList.add("danger");
     detailEl.classList.remove("hidden");
-  } else if (!cycle) {
-    setDotValue($("checkinStatus"), "frost", "Ready");
-    detailEl.classList.add("hidden");
-  } else {
-    if (cycle.status === "ok") {
-      setDotValue($("checkinStatus"), "ok", "Completed ✓");
-    } else if (cycle.status === "quiet_buffer") {
-      setDotValue($("checkinStatus"), "frost", "Quiet buffer");
-    } else if (cycle.status === "alert" || cycle.status === "server_error") {
-      setDotValue($("checkinStatus"), "danger", "Needs attention");
-      detailEl.classList.add("danger");
-    } else if (cycle.status === "needs_login") {
-      setDotValue($("checkinStatus"), "warn", "Sign in to HoYoLAB");
+  } else if (games.length > 0) {
+    const doneCount = games.filter((g) => outcomeStyle(g.outcome) === "ok").length;
+    const hasDanger = games.some((g) => outcomeStyle(g.outcome) === "danger");
+    pill.textContent = `${doneCount}/${games.length} claimed`;
+    if (hasDanger) {
+      pill.classList.add("danger");
+    } else if (doneCount === games.length) {
+      pill.classList.add("ok");
     } else {
-      setDotValue($("checkinStatus"), "frost", "Idle");
+      pill.classList.add("warn");
     }
-
-    if (cycle.message) {
-      detailEl.textContent = cycle.message;
+    if (data.lastCycle && data.lastCycle.status === "quiet_buffer" && data.lastCycle.message) {
+      detailEl.textContent = data.lastCycle.message;
       detailEl.classList.remove("hidden");
     } else {
       detailEl.classList.add("hidden");
     }
+  } else {
+    pill.textContent = "Ready";
+    detailEl.classList.add("hidden");
   }
 
   // Server connection details panel
@@ -135,6 +200,7 @@ function renderStatus(data) {
 
   $("claimBtn").disabled = !data.configured;
   $("syncCookiesBtn").disabled = !data.configured;
+  $("syncNotesBtn").disabled = !data.configured;
 }
 
 async function refreshStatus() {
@@ -145,17 +211,27 @@ async function refreshStatus() {
 function setBusy(busy) {
   $("claimBtn").disabled = busy;
   $("syncCookiesBtn").disabled = busy;
+  $("syncNotesBtn").disabled = busy;
   $("saveConfigBtn").disabled = busy;
 }
 
 $("claimBtn").addEventListener("click", async () => {
   setBusy(true);
-  showFeedback("Checking HoYoLAB…");
+  showFeedback("Checking all active HoYoLAB games…");
   try {
     const resp = await chrome.runtime.sendMessage({ type: "claimNow" });
-    const msg = (resp && resp.cycle && resp.cycle.message) || "Check-in complete.";
-    const isErr = resp && resp.cycle && ["alert", "server_error"].includes(resp.cycle.status);
-    showFeedback(msg, isErr);
+    const results = (resp && resp.cycle && resp.cycle.results) || [];
+    const claimed = results.filter((r) => r.outcome === "signed").map((r) => r.shortLabel || r.label);
+    const alerts = results.filter((r) => ["captcha_blocked", "error"].includes(r.outcome));
+    let msg;
+    if (claimed.length > 0) {
+      msg = `Claimed: ${claimed.join(", ")}!`;
+    } else if (alerts.length > 0) {
+      msg = alerts.map((a) => `${a.shortLabel || a.label}: ${a.message}`).join(" • ");
+    } else {
+      msg = (resp && resp.cycle && resp.cycle.message) || "All active games checked.";
+    }
+    showFeedback(msg, alerts.length > 0);
   } catch (err) {
     showFeedback(err.message || String(err), true);
   } finally {
@@ -182,6 +258,31 @@ $("syncCookiesBtn").addEventListener("click", async () => {
           ? "Sign into hoyolab.com in Chrome first."
           : "Cookie sync skipped.");
       showFeedback(reason, true);
+    }
+  } catch (err) {
+    showFeedback(err.message || String(err), true);
+  } finally {
+    setBusy(false);
+    await refreshStatus();
+  }
+});
+
+$("syncNotesBtn").addEventListener("click", async () => {
+  setBusy(true);
+  showFeedback("Refreshing HoYoLAB Real-Time Notes…");
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: "syncNotesNow" });
+    if (resp && resp.ok) {
+      const r = resp.result || {};
+      if (r.skipped && r.reason === "cooldown") {
+        showFeedback("Notes refreshed recently (60s cooldown active).");
+      } else if (r.updated !== undefined) {
+        showFeedback(`Real-Time Notes synced (${r.updated} updated).`);
+      } else {
+        showFeedback("Real-Time Notes refresh triggered!");
+      }
+    } else {
+      showFeedback((resp && resp.error) || "Notes refresh failed.", true);
     }
   } catch (err) {
     showFeedback(err.message || String(err), true);

@@ -15,7 +15,7 @@
           <span id="phaseLabel" class="phase-label">HoYoLAB Check-In &amp; Sync</span>
         </div>
       </div>
-      <a id="openCheckinLink" class="link-pill" href="https://act.hoyolab.com/planet/mx-community/signin/index.html?hyl_presentation_style=fullscreen&hyl_auth_required=true&lang=en-us#/pages/index?act_id=e202611201450041&biz=planet" target="_blank" rel="noopener noreferrer">Check-In ↗</a>
+      <span id="overallPill" class="summary-pill">Checking…</span>
     </header>
 
     <section class="card">
@@ -27,15 +27,14 @@
         <span class="label">Server Backup Cookie</span>
         <span id="serverCookieStatus" class="value"><span class="dot"></span>Not connected</span>
       </div>
-      <div class="status-row">
-        <span class="label">Today's Check-In</span>
-        <span id="checkinStatus" class="value"><span class="dot"></span>Pending</span>
-      </div>
+
+      <div id="gamesList" class="games-list"></div>
       <p id="detailMessage" class="detail-msg hidden"></p>
 
       <div class="actions">
         <button id="claimBtn" class="btn-primary" type="button">Claim Now</button>
         <button id="syncCookiesBtn" class="btn-ghost" type="button">Sync Cookies</button>
+        <button id="syncNotesBtn" class="btn-ghost" type="button" title="Refresh HoYoLAB Real-Time Notes stamina (60s cooldown)">Sync Notes</button>
       </div>
     </section>
 
