@@ -222,6 +222,44 @@ button, input, select {
   flex-shrink: 0;
 }
 
+/* Automation Alerts Banner */
+.alerts-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(251, 113, 133, 0.4);
+  background: rgba(251, 113, 133, 0.13);
+  color: #FFE4E6;
+  font-size: 0.86rem;
+}
+
+.alert-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.alert-row-title {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.alert-row-msg {
+  color: #FECDD3;
+  word-break: break-word;
+}
+
 /* Sections */
 .section {
   margin-bottom: 24px;

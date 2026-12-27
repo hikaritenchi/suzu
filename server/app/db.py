@@ -27,6 +27,11 @@ from .reset_engine import (
     utc_now_str,
 )
 
+PETIT_PLANET_CHECKIN_URL = (
+    "https://act.hoyolab.com/planet/mx-community/signin/index.html"
+    "?lang=en-us#/pages/index?act_id=e202611201450041"
+)
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS reset_rules (
     id TEXT PRIMARY KEY,
@@ -242,9 +247,9 @@ def _seed_initial_data(conn: sqlite3.Connection) -> None:
             "routine",
             None,
             "HoYoLAB Daily Check-In",
-            "Lucasprouts & Dough (auto-check in v1.1)",
+            "Lucasprouts & Dough (auto check-in)",
             None,
-            "https://www.hoyolab.com/",
+            PETIT_PLANET_CHECKIN_URL,
             "hoyolab-daily",
             1,
             0,
@@ -447,6 +452,18 @@ def init_db() -> None:
         count = conn.execute("SELECT COUNT(*) FROM games").fetchone()[0]
         if count == 0:
             _seed_initial_data(conn)
+        else:
+            # Non-destructive upgrade: point legacy generic HoYoLAB URL to Petit Planet's calendar
+            conn.execute(
+                """
+                UPDATE items
+                   SET external_url = ?,
+                       updated_at_utc = ?
+                 WHERE id = 'pp-hoyolab-checkin'
+                   AND (external_url IS NULL OR external_url IN ('https://www.hoyolab.com/', 'https://www.hoyolab.com'))
+                """,
+                (PETIT_PLANET_CHECKIN_URL, utc_now_str()),
+            )
 
 
 def _fetch_bootstrap(conn: sqlite3.Connection) -> dict[str, Any]:

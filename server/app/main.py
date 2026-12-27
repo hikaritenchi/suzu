@@ -18,10 +18,11 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, db
+from . import __version__, db, hoyolab_store
 from .models import (
     GameCreateModel,
     GamePatchModel,
+    HoyolabCookieUpsertModel,
     ImportPayloadModel,
     ItemActionModel,
     ItemCreateModel,
@@ -323,6 +324,24 @@ def post_reset_rule(payload: ResetRuleCreateModel) -> dict[str, Any]:
 @app.post("/api/import")
 def post_import(payload: ImportPayloadModel) -> dict[str, Any]:
     return db.import_bundle(payload)
+
+
+@app.get("/api/integrations/hoyolab/status")
+def get_hoyolab_status() -> dict[str, Any]:
+    return hoyolab_store.get_cookie_status()
+
+
+@app.post("/api/integrations/hoyolab/cookie")
+def post_hoyolab_cookie(payload: HoyolabCookieUpsertModel) -> dict[str, Any]:
+    try:
+        status = hoyolab_store.save_cookie(
+            cookie_header=payload.cookieHeader,
+            cookies=payload.cookies,
+            source=payload.source,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, **status}
 
 
 if PUBLIC_DIR.exists():

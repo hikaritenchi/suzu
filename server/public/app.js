@@ -464,8 +464,12 @@
       );
     }
 
-    // Automation alert hook for v1.1 workers
-    if (item.automationStatus && item.automationStatus.state) {
+    // Automation alert hook for background workers
+    if (
+      item.automationStatus &&
+      item.automationStatus.state &&
+      !["idle", "ok"].includes(item.automationStatus.state)
+    ) {
       const msg =
         item.automationStatus.message || item.automationStatus.state;
       metaParts.push(
@@ -554,8 +558,13 @@
     const activeUpcomingEvents = [];
     const activeRoutines = [];
     const completedItems = [];
+    const alertItems = [];
 
     for (const item of visibleItems) {
+      const autoState = item.automationStatus && item.automationStatus.state;
+      if (autoState && !["idle", "ok"].includes(autoState)) {
+        alertItems.push(item);
+      }
       const effective = computeEffectiveCount(item, rulesById, nowMs);
       const target = Math.max(1, Number(item.targetCount || 1));
       const isDone = effective >= target;
@@ -605,6 +614,37 @@
     activeRoutines.sort(
       (a, b) => (a.item.sortOrder || 0) - (b.item.sortOrder || 0)
     );
+
+    const alertsBanner = $("alertsBanner");
+    if (alertsBanner) {
+      if (alertItems.length > 0) {
+        alertsBanner.classList.remove("hidden");
+        alertsBanner.innerHTML = alertItems
+          .map((item) => {
+            const msg =
+              item.automationStatus.message || item.automationStatus.state;
+            const url = resolveRedeemUrl(item);
+            const openBtn = url
+              ? `<a class="action-chip" href="${escapeHtml(
+                  url
+                )}" target="_blank" rel="noopener noreferrer">Open ↗</a>`
+              : "";
+            return `
+              <div class="alert-row">
+                <div class="alert-row-text">
+                  <span class="alert-row-title">⚠ ${escapeHtml(item.title)}</span>
+                  <span class="alert-row-msg">${escapeHtml(msg)}</span>
+                </div>
+                ${openBtn}
+              </div>
+            `;
+          })
+          .join("");
+      } else {
+        alertsBanner.classList.add("hidden");
+        alertsBanner.innerHTML = "";
+      }
+    }
 
     const pinnedEvents = [...activeLiveEvents, ...activeUpcomingEvents];
     $("eventsCount").textContent = String(pinnedEvents.length);

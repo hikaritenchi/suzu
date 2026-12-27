@@ -144,3 +144,9 @@ class ImportPayloadModel(_SuzuBase):
     games: list[GameCreateModel] = Field(default_factory=list)
     resetRules: list[ResetRuleCreateModel] = Field(default_factory=list)
     items: list[ItemCreateModel] = Field(default_factory=list)
+
+
+class HoyolabCookieUpsertModel(_SuzuBase):
+    cookieHeader: Optional[str] = Field(default=None, max_length=16384)
+    cookies: Optional[dict[str, str]] = None
+    source: str = Field(default="extension", max_length=32)
