@@ -13,7 +13,7 @@ const QUIET_BUFFER_MINUTES = 30;
 const COOKIE_RESYNC_INTERVAL_MS = 12 * HOUR_MS;
 
 const PETIT_PLANET_CHECKIN_URL =
-  "https://act.hoyolab.com/planet/mx-community/signin/index.html?lang=en-us#/pages/index?act_id=e202611201450041";
+  "https://act.hoyolab.com/planet/mx-community/signin/index.html?hyl_presentation_style=fullscreen&hyl_auth_required=true&lang=en-us#/pages/index?act_id=e202611201450041&biz=planet";
 
 const PROFILES = [
   {
@@ -378,6 +378,16 @@ async function checkInProfile(profile, item, windowInfo, config, cookieInfo, { m
   const autoState = (item.automationStatus && item.automationStatus.state) || "";
 
   if (!manual && effective >= target && (!autoState || autoState === "idle" || autoState === "ok")) {
+    if (String(item.externalUrl || "").trim() !== profile.webUrl) {
+      try {
+        await suzuFetch(config, `/api/items/${encodeURIComponent(profile.itemId)}`, {
+          method: "PATCH",
+          body: { externalUrl: profile.webUrl },
+        });
+      } catch (_) {
+        // Non-fatal URL upgrade.
+      }
+    }
     return {
       itemId: profile.itemId,
       label: profile.label,
