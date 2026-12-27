@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Suzu — HoYoLAB Check-In & Sync",
+  "short_name": "Suzu",
+  "version": "1.1.0",
+  "minimum_chrome_version": "116",
+  "description": "Claims daily HoYoLAB check-ins from your live browser session and syncs fresh fallback cookies to your Suzu server.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Suzu — HoYoLAB Check-In & Sync",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "cookies",
+    "alarms",
+    "storage",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "https://*.hoyolab.com/*",
+    "https://*.ts.net/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ]
+}

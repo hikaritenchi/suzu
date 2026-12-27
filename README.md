@@ -9,6 +9,7 @@ Self-hosted multi-game **time-limited event** and **daily/weekly reset** tracker
 | `SPEC.md` | Authoritative v1 JSON REST API, deterministic reset math, event urgency rules, and starter seed data. |
 | `mobile/` | Native Flutter Android app + interactive Kotlin Android Home-Screen Widget (`SuzuWidgetProvider`). |
 | `server/` | Python FastAPI + SQLite (WAL) backend + zero-build Vanilla JS PWA (`server/public/`), self-hostable behind Tailscale Funnel or any HTTPS reverse proxy. |
+| `extension/` | Manifest V3 Chrome extension for live-session HoYoLAB daily check-ins and automatic fallback cookie sync to `server/`. |
 
 ## Key Features
 
