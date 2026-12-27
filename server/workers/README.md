@@ -21,7 +21,17 @@ powershell -ExecutionPolicy Bypass -File .\install_checkin_task.ps1
 
 Logs rotate automatically in `server/logs/hoyolab_checkin.log` without ever logging cookie or token values.
 
-## 2. `event_discovery.py` (Planned)
+## 2. `event_discovery.py` (Active in v1.1 — Local Ollama Event & Code Discovery)
 
-- Periodically polls official HoYoLAB / *Final Fantasy XIV* Lodestone notices and uses a local LLM to extract time-limited events, promo codes, start times, and deadlines.
-- Upserts discovered items with `source="auto"` via `POST /api/import` (non-destructive partial LWW upsert), formatting timestamps strictly as `%Y-%m-%dT%H:%M:%SZ` and populating `startsAtUtc` for pre-announced events.
+- Polls official HoYoLAB news feeds (Petit Planet `gids=10`, Genshin `2`, HSR `6`, ZZZ `8`) and *Final Fantasy XIV* Lodestone Topics for whichever active games exist in your Suzu database.
+- Caches processed post IDs outside Git at `%LOCALAPPDATA%\Suzu\discovery_seen.json`, so your local Ollama model (`gemma4:12b` by default) only analyzes newly published announcements.
+- Extracts only literal printed promo codes (verified verbatim against post text, with auto-filled direct redeem URLs) and actionable playable time-limited reward events (skipping gacha banners, trials, paid passes, and social media sweepstakes).
+- Upserts discovered items with `source="auto"` via non-destructive `POST /api/import`, formatting `startsAtUtc` and `endsAtUtc` strictly as `%Y-%m-%dT%H:%M:%SZ`.
+
+```powershell
+cd server
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+powershell -ExecutionPolicy Bypass -File .\install_discovery_task.ps1
+```
+
+Logs rotate automatically in `server/logs/event_discovery.log` without ever logging tokens.
