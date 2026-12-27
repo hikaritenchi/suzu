@@ -274,7 +274,15 @@ def check_in_profile(
         existing_auto.get("state") if isinstance(existing_auto, Mapping) else None
     )
     existing_url = (item.get("externalUrl") or "").strip().rstrip("/")
-    needs_url_upgrade = not existing_url or existing_url == "https://www.hoyolab.com"
+    needs_url_upgrade = (
+        not existing_url
+        or existing_url == "https://www.hoyolab.com"
+        or (
+            profile.item_id == "pp-hoyolab-checkin"
+            and "act_id=e202611201450041" in existing_url
+            and "biz=planet" not in existing_url
+        )
+    )
 
     if (
         not force

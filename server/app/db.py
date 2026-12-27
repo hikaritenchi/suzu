@@ -29,7 +29,8 @@ from .reset_engine import (
 
 PETIT_PLANET_CHECKIN_URL = (
     "https://act.hoyolab.com/planet/mx-community/signin/index.html"
-    "?lang=en-us#/pages/index?act_id=e202611201450041"
+    "?hyl_presentation_style=fullscreen&hyl_auth_required=true&lang=en-us"
+    "#/pages/index?act_id=e202611201450041&biz=planet"
 )
 
 SCHEMA_SQL = """
@@ -453,14 +454,21 @@ def init_db() -> None:
         if count == 0:
             _seed_initial_data(conn)
         else:
-            # Non-destructive upgrade: point legacy generic HoYoLAB URL to Petit Planet's calendar
+            # Non-destructive upgrade: point legacy HoYoLAB URLs to Petit Planet's calendar with biz=planet
             conn.execute(
                 """
                 UPDATE items
                    SET external_url = ?,
                        updated_at_utc = ?
                  WHERE id = 'pp-hoyolab-checkin'
-                   AND (external_url IS NULL OR external_url IN ('https://www.hoyolab.com/', 'https://www.hoyolab.com'))
+                   AND (
+                       external_url IS NULL
+                       OR external_url IN (
+                           'https://www.hoyolab.com/',
+                           'https://www.hoyolab.com',
+                           'https://act.hoyolab.com/planet/mx-community/signin/index.html?lang=en-us#/pages/index?act_id=e202611201450041'
+                       )
+                   )
                 """,
                 (PETIT_PLANET_CHECKIN_URL, utc_now_str()),
             )
