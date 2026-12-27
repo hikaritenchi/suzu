@@ -68,16 +68,6 @@ class SuzuController extends ChangeNotifier {
     return list;
   }
 
-  List<SuzuItem> get automationAlertItems {
-    final list = _snapshot.items.where((item) {
-      if (item.archived) return false;
-      final state = item.automationStatus?.state.trim() ?? '';
-      return state.isNotEmpty && state != 'idle' && state != 'ok';
-    }).toList();
-    list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-    return list;
-  }
-
   List<SuzuItem> get activeEvents {
     final now = nowUtc;
     final rules = rulesById;

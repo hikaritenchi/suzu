@@ -100,9 +100,8 @@ SuzuSnapshot buildStarterSnapshot({DateTime? nowUtc}) {
         gameId: 'petit-planet',
         kind: ItemKind.routine,
         title: 'HoYoLAB Daily Check-In',
-        subtitle: 'Lucasprouts & Dough (auto check-in)',
-        externalUrl:
-            'https://act.hoyolab.com/planet/mx-community/signin/index.html?lang=en-us#/pages/index?act_id=e202611201450041',
+        subtitle: 'Lucasprouts & Dough (daily web check-in)',
+        externalUrl: 'https://www.hoyolab.com/',
         resetRuleId: 'hoyolab-daily',
         source: 'seed',
         sortOrder: 10,

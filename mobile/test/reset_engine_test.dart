@@ -327,36 +327,5 @@ void main() {
       final mail = controller.snapshot.items.firstWhere((i) => i.id == 'pp-puffpost-mail');
       expect(mail.progressCount, 1);
     });
-
-    test('automationAlertItems surfaces only non-archived alerting states', () {
-      final now = DateTime.utc(2026, 12, 26, 14, 0, 0);
-      final base = buildStarterSnapshot(nowUtc: now);
-      final items = base.items.map((i) {
-        if (i.id == 'pp-hoyolab-checkin') {
-          return i.copyWith(
-            automationStatus: const AutomationStatus(
-              state: 'needs_reauth',
-              message: 'HoYoLAB session expired',
-            ),
-          );
-        }
-        if (i.id == 'pp-puffpost-mail') {
-          return i.copyWith(
-            automationStatus: const AutomationStatus(state: 'ok'),
-          );
-        }
-        return i;
-      }).toList();
-
-      final ctrl = SuzuController(
-        storage: MemorySuzuStorage(),
-        nowProvider: () => now,
-        initialSnapshot: base.copyWith(items: items),
-      );
-
-      expect(ctrl.automationAlertItems.map((i) => i.id).toList(), [
-        'pp-hoyolab-checkin',
-      ]);
-    });
   });
 }

@@ -268,7 +268,7 @@ Seeded identically on the backend when `suzu.db` is empty and in Flutter's local
 2. `pp-event-snowfall` — `"Season of Snowfall (v1.0 Winter Event)"`, `eventMode: "daily_during_event"`, `resetRuleId: "petit-na-daily"`, `subtitle: "Luca Arbor winter tasks & Sea Whistles"`, `endsAtUtc: "2027-01-15T10:59:59Z"`, `sortOrder: 1`
 
 **Petit Planet Dailies (`kind: "routine"`):**
-1. `pp-hoyolab-checkin` — `"HoYoLAB Daily Check-In"`, `resetRuleId: "hoyolab-daily"`, `subtitle: "Lucasprouts & Dough (auto check-in)"`, `externalUrl: "https://act.hoyolab.com/planet/mx-community/signin/index.html?lang=en-us#/pages/index?act_id=e202611201450041"`, `targetCount: 1`, `sortOrder: 10`
+1. `pp-hoyolab-checkin` — `"HoYoLAB Daily Check-In"`, `resetRuleId: "hoyolab-daily"`, `subtitle: "Lucasprouts & Dough (daily web check-in)"`, `externalUrl: "https://www.hoyolab.com/"`, `targetCount: 1`, `sortOrder: 10`
 2. `pp-puffpost-mail` — `"Claim PuffPost Mail & Login Events"`, `resetRuleId: "petit-na-daily"`, `targetCount: 1`, `sortOrder: 20`
 3. `pp-daily-footprints` — `"Daily Footprints (Planet Visits)"`, `resetRuleId: "petit-na-daily"`, `targetCount: 1`, `sortOrder: 30`
 4. `pp-star-anchors` — `"Buy Star Anchors & Run Starsea Voyages"`, `resetRuleId: "petit-na-daily"`, `subtitle: "3 daily Star Anchors"`, `targetCount: 3`, `sortOrder: 40`
