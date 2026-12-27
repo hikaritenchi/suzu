@@ -160,12 +160,12 @@ STRICT FILTERING RULES:
    - Literal promo/redemption codes explicitly printed in the post (type="promo_code", eventMode="one_time", promoCode="<EXACT CODE>"). NEVER invent, guess, or placeholder a promoCode! If a post only says "participate to unlock a redemption code" without printing the actual code string, set promoCode=null and treat it as type="playable_event" ONLY if every participant gets a guaranteed in-game reward.
    - Playable time-limited reward events with a deadline (in-game seasonal events, limited web reward events, Twitch Drops reward campaigns, FFXIV seasonal/Moogle Treasure Trove events).
 2. EVENT MODE SELECTION ("one_time" vs "daily_during_event"):
-   - DEFAULT to eventMode="one_time" for any event, code, web/social participation reward, or account-linking step that only needs to be completed ONCE per campaign (for example, "All participants are guaranteed to receive X").
-   - Use eventMode="daily_during_event" ONLY when the event explicitly requires or benefits from daily recurring tasks/check-ins (daily web mini-game stamina/check-ins, in-game daily event quests, or daily Twitch Drops stream watching).
+   - DEFAULT to eventMode="one_time" for any event, code, web/social participation reward, account-linking step, or cumulative Twitch Drops watch campaign that only needs to be completed ONCE per campaign (for example, "All participants are guaranteed to receive X").
+   - Use eventMode="daily_during_event" ONLY when the event explicitly requires or benefits from daily recurring tasks/check-ins (daily web mini-game stamina/check-ins or in-game daily event quests).
 3. MULTI-STEP / TWITCH DROPS DECOMPOSITION (2 TASKS):
    - When a Twitch Drops campaign (or multi-step event) gives BOTH a one-time account-linking URL AND a Twitch category/stream watch URL (or recurring daily play URL), return TWO items in "items":
      1) type="playable_event", eventMode="one_time", title="Twitch Drops: Link Account", subtitle="Link game & Twitch accounts once before watching", externalUrl="<account-link URL>"
-     2) type="playable_event", eventMode="daily_during_event", title="Twitch Drops: Watch <Game> Streams", subtitle="<watch duration & key rewards>", externalUrl="<https://www.twitch.tv/directory/category/... URL>"
+     2) type="playable_event", eventMode="one_time", title="Twitch Drops: Watch <Game> Streams", subtitle="<watch duration & key rewards>", externalUrl="<https://www.twitch.tv/directory/category/... URL>"
 4. EXCLUDE (return {"items": []}):
    - Gacha/banner/wish/warp announcements, character or weapon trials, paid Battle Pass / Travel Pass / store sales.
    - Pure RNG sweepstakes, raffles, giveaways, or art/video/content submission contests where rewards only go to a limited number of randomly selected winners ("randomly selected as winners", "winning spots", "total prize pool", "win a share of", "lucky winners", "submission event") with NO guaranteed in-game reward for all participants. (Note: if a post guarantees an in-game reward to ALL participants AND also mentions a bonus merchandise lucky draw, KEEP the guaranteed participation reward as eventMode="one_time".)
@@ -680,6 +680,10 @@ def sanitize_extracted_items(
                 external_url = redeem
         if not external_url and notice.url.startswith(("http://", "https://")):
             external_url = notice.url
+
+        # Twitch Drops campaigns are cumulative one-time goals until cleared, not dailies
+        if "twitch.tv" in (external_url or "").lower() or "twitch drops" in title.lower():
+            event_mode = "one_time"
 
         if promo_code:
             item_id = f"{prefix}-code-{promo_code.lower()}"

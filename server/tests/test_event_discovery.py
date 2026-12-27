@@ -254,7 +254,7 @@ class EventDiscoveryTests(unittest.TestCase):
             self.assertEqual(items2, [])
             self.assertEqual(extractor.calls, ["102"])
 
-    def test_splits_twitch_drops_into_link_onetime_and_watch_daily(self) -> None:
+    def test_splits_twitch_drops_into_two_onetime_ongoing_events(self) -> None:
         now_dt = datetime(2026, 12, 27, 2, 0, 0, tzinfo=timezone.utc)
         notice = NoticePost(
             provider="hoyolab",
@@ -299,8 +299,8 @@ class EventDiscoveryTests(unittest.TestCase):
         self.assertIsNone(items[0]["resetRuleId"])
         self.assertEqual(items[0]["externalUrl"], "https://hoyo.link/n6UKWGGRO")
         self.assertEqual(items[1]["id"], "pp-auto-47757005-1")
-        self.assertEqual(items[1]["eventMode"], "daily_during_event")
-        self.assertEqual(items[1]["resetRuleId"], "petit-na-daily")
+        self.assertEqual(items[1]["eventMode"], "one_time")
+        self.assertIsNone(items[1]["resetRuleId"])
         self.assertEqual(
             items[1]["externalUrl"],
             "https://www.twitch.tv/directory/category/petit-planet",
