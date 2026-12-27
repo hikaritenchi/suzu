@@ -465,7 +465,11 @@
     }
 
     // Automation alert hook for v1.1 workers
-    if (item.automationStatus && item.automationStatus.state) {
+    if (
+      item.automationStatus &&
+      item.automationStatus.state &&
+      !["idle", "ok"].includes(item.automationStatus.state)
+    ) {
       const msg =
         item.automationStatus.message || item.automationStatus.state;
       metaParts.push(

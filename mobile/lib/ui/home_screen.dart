@@ -176,6 +176,7 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen>
         final events = _ctrl.activeEvents;
         final remaining = _ctrl.remainingRoutines;
         final completed = _ctrl.completedItems;
+        final alerts = _ctrl.automationAlertItems;
         final nextResetLabel = _computeSoonestResetLabel(remaining, rules, now);
 
         return Scaffold(
@@ -225,6 +226,13 @@ class _SuzuHomeScreenState extends State<SuzuHomeScreen>
                           _buildTopbar(),
                           const SizedBox(height: 16),
                           _buildGameFilterRow(),
+                          if (alerts.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _AutomationAlertBanner(
+                              items: alerts,
+                              onOpenUrl: _openExternalUrl,
+                            ),
+                          ],
                           const SizedBox(height: 18),
                           _buildSectionHeader(
                             dotColor: SuzuColors.moonGold,
@@ -1186,6 +1194,100 @@ class _ActionPill extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AutomationAlertBanner extends StatelessWidget {
+  const _AutomationAlertBanner({
+    required this.items,
+    required this.onOpenUrl,
+  });
+
+  final List<SuzuItem> items;
+  final Future<void> Function(String url) onOpenUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: SuzuColors.critical.withValues(alpha: 0.12),
+        border: Border.all(
+          color: SuzuColors.critical.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Divider(
+                  height: 1,
+                  color: SuzuColors.critical.withValues(alpha: 0.25),
+                ),
+              ),
+            _buildRow(items[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRow(SuzuItem item) {
+    final auto = item.automationStatus!;
+    final detail = (auto.message != null && auto.message!.isNotEmpty)
+        ? auto.message!
+        : auto.state;
+    final url = ResetEngine.resolveActionUrl(item);
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const Icon(
+          Icons.warning_amber_rounded,
+          color: SuzuColors.critical,
+          size: 20,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.title,
+                style: const TextStyle(
+                  color: SuzuColors.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                detail,
+                style: const TextStyle(
+                  color: SuzuColors.critical,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (url != null) ...[
+          const SizedBox(width: 8),
+          _ActionPill(
+            label: 'Open ↗',
+            bgColor: SuzuColors.critical.withValues(alpha: 0.18),
+            borderColor: SuzuColors.critical.withValues(alpha: 0.50),
+            textColor: SuzuColors.critical,
+            onTap: () => onOpenUrl(url),
+          ),
+        ],
+      ],
     );
   }
 }

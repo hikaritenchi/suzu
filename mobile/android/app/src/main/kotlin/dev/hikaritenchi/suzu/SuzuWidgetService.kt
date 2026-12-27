@@ -71,7 +71,7 @@ private class SuzuRemoteViewsFactory(
         views.setInt(R.id.widget_item_badge, "setBackgroundResource", bgRes)
         views.setTextColor(R.id.widget_item_badge, textColor)
 
-        if (row.isEvent) {
+        if (row.isEvent || row.hasAutomationAlert) {
             views.setViewVisibility(R.id.widget_item_accent, View.VISIBLE)
             views.setInt(R.id.widget_item_accent, "setBackgroundColor", accentColor)
         } else {

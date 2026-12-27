@@ -1,26 +1,30 @@
-# Suzu v1.1 Background Workers (Reserved Hooks)
+# Suzu v1.1 Background Workers
 
-This directory is reserved for v1.1 scheduled Python jobs running alongside the Suzu FastAPI server (`http://127.0.0.1:8787`).
+Scheduled Python workers running alongside the Suzu FastAPI server (`http://127.0.0.1:8787`).
 
-## Planned Workers (Do Not Enable Until v1.1)
+## 1. `hoyolab_checkin.py` (Active in v1.1)
 
-1. **`hoyolab_checkin.py`**
-   - Uses stored HoYoLAB `ltuid_v2` / `ltoken_v2` cookies to claim *Petit Planet* daily check-in rewards automatically.
-   - On success, calls `POST /api/items/pp-hoyolab-checkin/action` with `{"action": "complete"}` for the current `hoyolab-daily` (`00:00 UTC+8`) window and clears `automationStatus`.
-   - On auth expiry or CAPTCHA block, updates `pp-hoyolab-checkin` via `PATCH /api/items/pp-hoyolab-checkin` with:
-     ```json
-     {
-       "automationStatus": {
-         "state": "needs_reauth",
-         "message": "HoYoLAB session expired — refresh cookies on the Suzu server"
-       }
-     }
-     ```
-     (or `"state": "captcha_blocked"`), so the PWA and Android home-screen widget alert the user visibly.
+Claims HoYoLAB daily check-in rewards automatically (verified for *Petit Planet* `act_id=e202611201450041` / `x-rpc-signgame: hyg`, and pre-wired for Genshin, HSR, and ZZZ if matching check-in items exist) and updates Suzu via the local REST API:
 
-2. **`event_discovery.py`**
-   - Periodically polls official HoYoLAB / *Final Fantasy XIV* Lodestone notices and uses a local LLM to extract time-limited events, promo codes, start times, and deadlines.
-   - Upserts discovered items with `source="auto"` via `POST /api/import` (non-destructive partial LWW upsert).
-   - **Timestamp & Upcoming Event Rules:**
-     - Always format `startsAtUtc`, `endsAtUtc`, and `updatedAtUtc` strictly as `%Y-%m-%dT%H:%M:%SZ`.
-     - Always populate `startsAtUtc` whenever scraping an event announcement ahead of its start time so the Android home-screen widget hides pre-announced events until live and the Flutter app & PWA display them cleanly with an `UPCOMING • Starts in ...` badge.
+1. **Success / Already Signed:** Calls `POST /api/items/{id}/action` (`{"action": "complete"}`) and clears `automationStatus` via `PATCH`.
+2. **Expired Cookies (`retcode == -100`):** Sets `automationStatus.state = "needs_reauth"` so the PWA, Flutter app banner, and Android home-screen widget alert immediately.
+3. **CAPTCHA / Risk Block:** Never attempts to solve or bypass CAPTCHAs; verifies `is_sign` after `POST /sign` and sets `automationStatus.state = "captcha_blocked"` so you can tap **`Open ↗`** to complete check-in manually in the browser.
+
+### Setup on Server
+
+1. Open `server/.env` in a text editor and set either `HOYOLAB_COOKIE` (copied from your browser's `hoyolab.com` Cookie header) **or** individual `HOYOLAB_LTUID_V2`, `HOYOLAB_LTOKEN_V2`, and (if present) `HOYOLAB_LTMID_V2` values.
+2. Run unit tests:
+   ```powershell
+   cd server
+   .\.venv\Scripts\python.exe -m unittest discover -s tests
+   ```
+3. Register the daily scheduled task (fires at `00:07 UTC+8` local equivalent + at logon) and run an initial check:
+   ```powershell
+   .\install_checkin_task.ps1
+   ```
+4. Logs rotate automatically in `server/logs/hoyolab_checkin.log` (never logging cookie or token values).
+
+## 2. `event_discovery.py` (Planned)
+
+- Periodically polls official HoYoLAB / *Final Fantasy XIV* Lodestone notices and uses a local LLM to extract time-limited events, promo codes, start times, and deadlines.
+- Upserts discovered items with `source="auto"` via `POST /api/import` (non-destructive partial LWW upsert), formatting timestamps strictly as `%Y-%m-%dT%H:%M:%SZ` and populating `startsAtUtc` for pre-announced events.

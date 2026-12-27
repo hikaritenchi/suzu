@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:suzu/data/seed_data.dart';
 import 'package:suzu/main.dart';
+import 'package:suzu/models/suzu_models.dart';
 import 'package:suzu/services/suzu_controller.dart';
 import 'package:suzu/services/suzu_storage.dart';
 
@@ -80,5 +82,46 @@ void main() {
     expect(find.text('Add Item'), findsOneWidget);
     expect(find.text('Time-Limited Event'), findsOneWidget);
     expect(find.text('Recurring Task'), findsOneWidget);
+  });
+
+  testWidgets('Suzu renders top automation alert banner and launches check-in URL',
+      (WidgetTester tester) async {
+    final fixedNow = DateTime.utc(2026, 12, 26, 14, 0, 0);
+    final seed = buildStarterSnapshot(nowUtc: fixedNow);
+    final alerted = seed.copyWith(
+      items: seed.items.map((i) {
+        if (i.id == 'pp-hoyolab-checkin') {
+          return i.copyWith(
+            automationStatus: const AutomationStatus(
+              state: 'needs_reauth',
+              message: 'HoYoLAB session expired — refresh cookies on server',
+            ),
+          );
+        }
+        return i;
+      }).toList(),
+    );
+
+    final storage = MemorySuzuStorage();
+    final controller = SuzuController(
+      storage: storage,
+      nowProvider: () => fixedNow,
+      initialSnapshot: alerted,
+    );
+    await controller.initialize();
+
+    await tester.pumpWidget(SuzuApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('HoYoLAB session expired — refresh cookies on server'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Open ↗').first);
+    await tester.pumpAndSettle();
+    expect(
+      storage.lastOpenedUrl,
+      'https://act.hoyolab.com/planet/mx-community/signin/index.html?lang=en-us#/pages/index?act_id=e202611201450041',
+    );
   });
 }

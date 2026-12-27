@@ -16,7 +16,8 @@ data class WidgetRow(
     val badgeStyle: BadgeStyle,
     val isEvent: Boolean,
     val actionUrl: String? = null,
-    val actionLabel: String? = null
+    val actionLabel: String? = null,
+    val hasAutomationAlert: Boolean = false
 )
 
 enum class BadgeStyle { CRITICAL, SOON, EVENT, ROUTINE }
@@ -24,7 +25,8 @@ enum class BadgeStyle { CRITICAL, SOON, EVENT, ROUTINE }
 data class WidgetRenderSummary(
     val activeEventCount: Int,
     val remainingRoutineCount: Int,
-    val rows: List<WidgetRow>
+    val rows: List<WidgetRow>,
+    val alertCount: Int = 0
 )
 
 object SuzuResetEvaluator {
@@ -176,7 +178,9 @@ object SuzuResetEvaluator {
 
         val itemsArr = root.optJSONArray("items") ?: JSONArray()
         val eventEntries = mutableListOf<Triple<Long, Int, WidgetRow>>()
+        val alertRoutineEntries = mutableListOf<Pair<Int, WidgetRow>>()
         val routineEntries = mutableListOf<Pair<Int, WidgetRow>>()
+        var alertCount = 0
 
         for (i in 0 until itemsArr.length()) {
             val item = itemsArr.optJSONObject(i) ?: continue
@@ -186,9 +190,15 @@ object SuzuResetEvaluator {
             val title = item.optString("title", "")
             if (id.isBlank() || title.isBlank()) continue
 
+            val autoObj = if (item.isNull("automationStatus")) null else item.optJSONObject("automationStatus")
+            val autoState = autoObj?.optString("state", "")?.trim().orEmpty()
+            val isAlert = autoState.isNotEmpty() && autoState != "idle" && autoState != "ok"
+
             val target = item.optInt("targetCount", 1).coerceAtLeast(1)
             val eff = effectiveCount(item, rulesById, nowUtcMs)
-            if (eff >= target) continue
+            if (eff >= target && !isAlert) continue
+
+            if (isAlert) alertCount++
 
             val kind = item.optString("kind", "routine")
             val game = gamesById[item.optString("gameId", "")]
@@ -215,6 +225,7 @@ object SuzuResetEvaluator {
 
                 val remainingMs = if (endsMs != null) (endsMs - nowUtcMs).coerceAtLeast(0L) else null
                 val style = when {
+                    isAlert -> BadgeStyle.CRITICAL
                     remainingMs != null && remainingMs < 24L * 3_600_000L -> BadgeStyle.CRITICAL
                     remainingMs != null && remainingMs < 72L * 3_600_000L -> BadgeStyle.SOON
                     else -> BadgeStyle.EVENT
@@ -229,28 +240,52 @@ object SuzuResetEvaluator {
                     Triple(
                         endsMs ?: Long.MAX_VALUE,
                         sortOrder,
-                        WidgetRow(id, title, badge, style, true, actionUrl, actionLabel)
+                        WidgetRow(id, title, badge, style, true, actionUrl, actionLabel, isAlert)
+                    )
+                )
+            } else if (isAlert) {
+                val alertPrefix = when (autoState) {
+                    "needs_reauth" -> "⚠ RE-AUTH"
+                    "captcha_blocked" -> "⚠ CAPTCHA"
+                    else -> "⚠ CHECK-IN"
+                }
+                val badge = "$alertPrefix • $shortGame"
+                alertRoutineEntries.add(
+                    sortOrder to WidgetRow(
+                        id,
+                        title,
+                        badge,
+                        BadgeStyle.CRITICAL,
+                        false,
+                        actionUrl,
+                        actionLabel,
+                        true
                     )
                 )
             } else {
                 val badge = if (target > 1) "$shortGame • $eff/$target" else shortGame
                 routineEntries.add(
-                    sortOrder to WidgetRow(id, title, badge, BadgeStyle.ROUTINE, false, actionUrl, actionLabel)
+                    sortOrder to WidgetRow(id, title, badge, BadgeStyle.ROUTINE, false, actionUrl, actionLabel, false)
                 )
             }
         }
 
         eventEntries.sortWith(compareBy<Triple<Long, Int, WidgetRow>> { it.first }.thenBy { it.second })
+        alertRoutineEntries.sortBy { it.first }
         routineEntries.sortBy { it.first }
 
-        val rows = ArrayList<WidgetRow>(eventEntries.size + routineEntries.size)
+        val rows = ArrayList<WidgetRow>(
+            eventEntries.size + alertRoutineEntries.size + routineEntries.size
+        )
         eventEntries.forEach { rows.add(it.third) }
+        alertRoutineEntries.forEach { rows.add(it.second) }
         routineEntries.forEach { rows.add(it.second) }
 
         return WidgetRenderSummary(
             activeEventCount = eventEntries.size,
-            remainingRoutineCount = routineEntries.size,
-            rows = rows
+            remainingRoutineCount = alertRoutineEntries.size + routineEntries.size,
+            rows = rows,
+            alertCount = alertCount
         )
     }
 
@@ -472,7 +507,7 @@ object SuzuResetEvaluator {
           "items": [
             {"id":"pp-code-pepxmas1225","gameId":"petit-planet","kind":"event","eventMode":"one_time","title":"Redeem Holiday Code: PEPXMAS1225","subtitle":"Lucasprouts & Green Sparklers","promoCode":"PEPXMAS1225","externalUrl":"https://planet.hoyoverse.com/en-us/redeem?code=PEPXMAS1225","resetRuleId":null,"targetCount":1,"progressCount":0,"progressUpdatedAtUtc":null,"endsAtUtc":"2027-01-01T10:59:59Z","source":"seed","sortOrder":0,"archived":false,"updatedAtUtc":"$nowIso"},
             {"id":"pp-event-snowfall","gameId":"petit-planet","kind":"event","eventMode":"daily_during_event","title":"Season of Snowfall (v1.0 Winter Event)","subtitle":"Luca Arbor winter tasks & Sea Whistles","resetRuleId":"petit-na-daily","targetCount":1,"progressCount":0,"progressUpdatedAtUtc":null,"endsAtUtc":"2027-01-15T10:59:59Z","source":"seed","sortOrder":1,"archived":false,"updatedAtUtc":"$nowIso"},
-            {"id":"pp-hoyolab-checkin","gameId":"petit-planet","kind":"routine","eventMode":null,"title":"HoYoLAB Daily Check-In","externalUrl":"https://www.hoyolab.com/","resetRuleId":"hoyolab-daily","targetCount":1,"progressCount":0,"progressUpdatedAtUtc":null,"source":"seed","sortOrder":10,"archived":false,"updatedAtUtc":"$nowIso"},
+            {"id":"pp-hoyolab-checkin","gameId":"petit-planet","kind":"routine","eventMode":null,"title":"HoYoLAB Daily Check-In","externalUrl":"https://act.hoyolab.com/planet/mx-community/signin/index.html?lang=en-us#/pages/index?act_id=e202611201450041","resetRuleId":"hoyolab-daily","targetCount":1,"progressCount":0,"progressUpdatedAtUtc":null,"source":"seed","sortOrder":10,"archived":false,"updatedAtUtc":"$nowIso"},
             {"id":"pp-puffpost-mail","gameId":"petit-planet","kind":"routine","eventMode":null,"title":"Claim PuffPost Mail & Login Events","resetRuleId":"petit-na-daily","targetCount":1,"progressCount":0,"progressUpdatedAtUtc":null,"source":"seed","sortOrder":20,"archived":false,"updatedAtUtc":"$nowIso"},
             {"id":"pp-daily-footprints","gameId":"petit-planet","kind":"routine","eventMode":null,"title":"Daily Footprints (Planet Visits)","resetRuleId":"petit-na-daily","targetCount":1,"progressCount":0,"progressUpdatedAtUtc":null,"source":"seed","sortOrder":30,"archived":false,"updatedAtUtc":"$nowIso"},
             {"id":"pp-star-anchors","gameId":"petit-planet","kind":"routine","eventMode":null,"title":"Buy Star Anchors & Run Starsea Voyages","resetRuleId":"petit-na-daily","targetCount":3,"progressCount":0,"progressUpdatedAtUtc":null,"source":"seed","sortOrder":40,"archived":false,"updatedAtUtc":"$nowIso"},

@@ -8,6 +8,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
@@ -222,6 +223,9 @@ class SuzuWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.suzu_widget)
 
             val summaryText = when {
+                summary.alertCount > 0 ->
+                    "⚠ ${summary.alertCount} check-in needs attention"
+
                 summary.activeEventCount == 0 && summary.remainingRoutineCount == 0 ->
                     "All caught up"
 
@@ -232,6 +236,10 @@ class SuzuWidgetProvider : AppWidgetProvider() {
                     "${summary.remainingRoutineCount} dailies left"
             }
             views.setTextViewText(R.id.widget_summary, summaryText)
+            views.setTextColor(
+                R.id.widget_summary,
+                Color.parseColor(if (summary.alertCount > 0) "#FB7185" else "#94A3B8")
+            )
 
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
