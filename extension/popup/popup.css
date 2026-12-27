@@ -181,6 +181,39 @@ body {
   background: rgba(251, 113, 133, 0.08);
 }
 
+.game-row.ready {
+  border-color: rgba(253, 230, 138, 0.42);
+  background: rgba(253, 230, 138, 0.08);
+}
+
+.drops-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.drops-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.drops-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--frost);
+}
+
+.drops-tag {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
 .game-left {
   display: flex;
   align-items: center;

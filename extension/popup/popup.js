@@ -101,6 +101,70 @@ function renderGamesList(games) {
   }
 }
 
+function renderDropsList(drops) {
+  const listEl = $("dropsList");
+  listEl.textContent = "";
+  if (!drops || drops.length === 0) {
+    listEl.classList.add("hidden");
+    return;
+  }
+  listEl.classList.remove("hidden");
+
+  const header = document.createElement("div");
+  header.className = "drops-header";
+  const title = document.createElement("span");
+  title.className = "drops-title";
+  title.textContent = "Twitch Drops";
+  const tag = document.createElement("span");
+  tag.className = "drops-tag";
+  tag.textContent = "Read-only";
+  header.appendChild(title);
+  header.appendChild(tag);
+  listEl.appendChild(header);
+
+  for (const d of drops) {
+    const cls = d.completed ? "ok" : d.readyCount > 0 ? "warn" : "frost";
+    const row = document.createElement("div");
+    row.className = d.readyCount > 0 && !d.completed ? "game-row ready" : "game-row";
+
+    const left = document.createElement("div");
+    left.className = "game-left";
+    const dot = document.createElement("span");
+    dot.className = `dot ${cls}`;
+    const name = document.createElement("span");
+    name.className = "game-name";
+    name.textContent = d.shortLabel || d.label || d.itemId;
+    left.appendChild(dot);
+    left.appendChild(name);
+
+    const right = document.createElement("div");
+    right.className = "game-right";
+    const msg = document.createElement("span");
+    msg.className = `game-msg ${cls}`;
+    msg.textContent = d.compactMsg || d.subtitle || `${d.progressCount}/${d.targetCount}`;
+    msg.title = d.subtitle || d.compactMsg || d.title || "";
+    right.appendChild(msg);
+
+    if (d.externalUrl) {
+      const link = document.createElement("a");
+      link.className = "game-link";
+      link.href = d.externalUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = d.readyCount > 0 && !d.completed ? "Claim ↗" : "↗";
+      link.title =
+        d.readyCount > 0 && !d.completed
+          ? "Open Twitch Drops Inventory to claim"
+          : `Watch ${d.label || d.shortLabel} on Twitch`;
+      right.appendChild(link);
+    }
+
+    row.appendChild(left);
+    row.appendChild(right);
+    listEl.appendChild(row);
+  }
+}
+
 function renderStatus(data) {
   if (!data) return;
 
@@ -135,12 +199,24 @@ function renderStatus(data) {
     setDotValue($("serverCookieStatus"), "warn", "Not synced yet");
   }
 
+  // Chrome Twitch session state (optional, read-only)
+  if (data.twitchAuth && data.twitchAuth.loggedIn) {
+    const hint =
+      data.twitchAuth.accountHint && data.twitchAuth.accountHint !== "signed in"
+        ? ` (${data.twitchAuth.accountHint})`
+        : "";
+    setDotValue($("twitchStatus"), "ok", `Signed in${hint}`);
+  } else {
+    setDotValue($("twitchStatus"), "", "Not signed in");
+  }
+
   // Per-game rows & summary pill
   const games =
     Array.isArray(data.liveGames) && data.liveGames.length > 0
       ? data.liveGames
       : (data.lastCycle && data.lastCycle.results) || [];
   renderGamesList(games);
+  renderDropsList(Array.isArray(data.liveDrops) ? data.liveDrops : []);
 
   const pill = $("overallPill");
   pill.className = "summary-pill";
@@ -217,10 +293,12 @@ function setBusy(busy) {
 
 $("claimBtn").addEventListener("click", async () => {
   setBusy(true);
-  showFeedback("Checking all active HoYoLAB games…");
+  showFeedback("Checking HoYoLAB games & Twitch Drops…");
   try {
     const resp = await chrome.runtime.sendMessage({ type: "claimNow" });
-    const results = (resp && resp.cycle && resp.cycle.results) || [];
+    const cycle = (resp && resp.cycle) || {};
+    const results = cycle.results || [];
+    const dropsSync = cycle.dropsSync || null;
     const claimed = results.filter((r) => r.outcome === "signed").map((r) => r.shortLabel || r.label);
     const alerts = results.filter((r) => ["captcha_blocked", "error"].includes(r.outcome));
     let msg;
@@ -229,7 +307,11 @@ $("claimBtn").addEventListener("click", async () => {
     } else if (alerts.length > 0) {
       msg = alerts.map((a) => `${a.shortLabel || a.label}: ${a.message}`).join(" • ");
     } else {
-      msg = (resp && resp.cycle && resp.cycle.message) || "All active games checked.";
+      msg = cycle.message || "All active games checked.";
+    }
+    if (dropsSync && dropsSync.updatedCount > 0) {
+      const dropsSuffix = `${dropsSync.updatedCount} Twitch Drops event${dropsSync.updatedCount === 1 ? "" : "s"} synced`;
+      msg = msg ? `${msg} • ${dropsSuffix}` : dropsSuffix;
     }
     showFeedback(msg, alerts.length > 0);
   } catch (err) {
