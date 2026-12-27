@@ -344,5 +344,12 @@ def post_hoyolab_cookie(payload: HoyolabCookieUpsertModel) -> dict[str, Any]:
     return {"ok": True, **status}
 
 
+@app.post("/api/integrations/hoyolab/sync-notes")
+def post_hoyolab_sync_notes() -> dict[str, Any]:
+    from workers.hoyolab_notes import sync_notes_direct
+
+    return sync_notes_direct(force=False, verbose=False)
+
+
 if PUBLIC_DIR.exists():
     app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")

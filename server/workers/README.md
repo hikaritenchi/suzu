@@ -35,3 +35,15 @@ powershell -ExecutionPolicy Bypass -File .\install_discovery_task.ps1
 ```
 
 Logs rotate automatically in `server/logs/event_discovery.log` without ever logging tokens.
+
+## 3. `hoyolab_notes.py` (Active in v1.1 — Real-Time Notes Stamina & Daily Sync)
+
+- Polls HoYoLAB Battle Chronicle Real-Time Notes every 20 minutes (and on-demand via `POST /api/integrations/hoyolab/sync-notes`, throttled with a 60s cooldown) for active **Genshin Impact**, **Honkai: Star Rail**, and **Zenless Zone Zero** games using the synced HoYoLAB cookie.
+- Updates live subtitles directly on your existing task cards (Original Resin / Trailblaze Power / Battery Charge + time to full, Realm Currency, Expeditions/Assignments, Parametric Transformer, Weekly Bosses) and advances completion upwards without ever unchecking manual checkmarks.
+
+```powershell
+cd server
+powershell -ExecutionPolicy Bypass -File .\install_notes_task.ps1
+```
+
+Logs rotate automatically in `server/logs/hoyolab_notes.log` without ever logging UIDs, cookies, or tokens.

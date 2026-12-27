@@ -913,7 +913,15 @@
   // ---------- Event Wiring ----------
 
   function wireEvents() {
-    $("refreshBtn").addEventListener("click", () => loadBootstrap(false));
+    $("refreshBtn").addEventListener("click", async () => {
+      if (getToken()) {
+        $("syncStatus").textContent = "Syncing…";
+        await apiRequest("/integrations/hoyolab/sync-notes", {
+          method: "POST",
+        }).catch(() => {});
+      }
+      await loadBootstrap(false);
+    });
     $("tokenBtn").addEventListener("click", () => openTokenModal(""));
     $("addItemBtn").addEventListener("click", openAddItemModal);
 
